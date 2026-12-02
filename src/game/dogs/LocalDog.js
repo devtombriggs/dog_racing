@@ -6,7 +6,7 @@ import { BASE_SPEED, downhillSpeed, downhillShare, swimSpeed } from '../../../sh
 import { edgeHelp, JUMP, STEEP_JUMP, DROP, WALL, speedAfterWall } from '../../../shared/handling.js';
 import { PAD_KICK, stackBoosts } from '../../../shared/items.js';
 import { SLALOM } from '../../../shared/slalom.js';
-import { DRIFT, AUTO_DRIFT, DRIFT_ARC, driftPerks, driftCanStart, driftArc, driftSteering, driftStep, driftChargeRate, driftTier, driftBoost, driftBoostNow, driftSpeedNow, autoDriftHeld, autoDriftCurvature } from '../../../shared/drift.js';
+import { DRIFT, AUTO_DRIFT, DRIFT_ARC, driftPerks, driftCanStart, driftArc, driftSteering, driftStep, driftChargeRate, driftTier, driftBoost, driftBoostNow, driftSpeedNow, driftSlip, autoDriftHeld, autoDriftCurvature } from '../../../shared/drift.js';
 import { DRIFT_HUD_COLOURS } from './driftEffects.js';
 import { SLIPSTREAM, START_BOOST, inWake, slipstreamStep, burstNow } from '../../../shared/kartFeel.js';
 import { createWindStreaks } from './windStreaks.js';
@@ -33,6 +33,10 @@ const FORWARD = new THREE.Vector3(0, 0, 1);
 // The player's own dog.  This game alone moves it: the keys drive it, the ground, the water and the
 // other dogs slow, lift and shove it, and the server is told where it is.  The server in turn says
 // when it has fallen, been fired from the cannon, been hit and so on.
+// Add ?driftdebug=1 to the address to see a drift's numbers on screen (the brief of 2026-12-02 asked for it)
+const DRIFT_DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('driftdebug');
+let driftDebugBox = null;
+
 export class LocalDog extends DogAvatar {
   // race: the Race this dog is running in.  player: this player as the server describes them
   constructor(race, player) {
@@ -531,7 +535,7 @@ export class LocalDog extends DogAvatar {
       off: drift.side * Math.atan2(Math.sin(this.travelYaw - road.yaw), Math.cos(this.travelYaw - road.yaw)),
       inside: drift.side * road.left, halfWidth: road.halfWidth,
     }) : null;
-    driftStep(steering, this.driftArc, { input: turnInput, speed: this.currentSpeed, dt: delta, curvature });
+    driftStep(steering, this.driftArc, { input: turnInput, speed: this.currentSpeed, dt: delta, curvature, pace: this.sprintSpeed, brake: !auto && input.brake });
     // HOP -> DRIFTING: the sparks build once it is down, faster the further into the corner it is steered
     if (steering.seconds >= DRIFT_ARC.hopSeconds) {
       const before = driftTier(drift.charge);
@@ -539,6 +543,26 @@ export class LocalDog extends DogAvatar {
       if (!before && driftTier(drift.charge)) { sfx.play('driftReady'); this.race.input.rumble(0.35, 90); }
     }
     return steering;
+  }
+
+  #driftDebug() {
+    if (!driftDebugBox) {
+      driftDebugBox = document.createElement('pre');
+      driftDebugBox.style.cssText = 'position:fixed;left:8px;top:80px;z-index:50;margin:0;padding:6px 8px;background:rgba(0,0,0,.6);color:#9fe49b;font:12px/1.35 monospace;pointer-events:none';
+      document.body.appendChild(driftDebugBox);
+    }
+    const st = this.drift?.steering, deg = r => (r * 180 / Math.PI).toFixed(1), speed = this.currentSpeed;
+    const exiting = performance.now() < this.driftExitUntil;
+    driftDebugBox.textContent = [
+      `state     ${this.drift ? (st.seconds < DRIFT_ARC.hopSeconds ? 'DRIFT_ENTRY' : 'DRIFT_ACTIVE') : exiting ? 'DRIFT_EXIT' : 'NORMAL'}`,
+      `speed     ${speed.toFixed(1)} of ${this.sprintSpeed.toFixed(1)} m/s`,
+      `side      ${this.drift ? (this.drift.side > 0 ? 'left' : 'right') : '-'}`,
+      `arrows    ${this.race.input.turn.toFixed(2)}   eased ${st ? (st.guide * this.drift.side).toFixed(2) : this.steer.toFixed(2)}`,
+      `travel    ${deg(this.travelYaw)}   heading ${deg(this.group.rotation.y)}`,
+      `slip      ${st ? deg(driftSlip(st.guide)) : '0.0'}`,
+      `radius    ${Math.abs(this.yawRate) > 0.01 ? (Math.abs(speed) / Math.abs(this.yawRate)).toFixed(0) + ' m' : 'straight'}   turn ${deg(this.yawRate)}/s`,
+      `charge    ${this.drift ? this.drift.charge.toFixed(2) : '-'}   tier ${this.drift ? driftTier(this.drift.charge) : 0}`,
+    ].join('\n');
   }
 
   // The road at the dog: { bend: how it bends just ahead (1 / its radius in metres, + to the left), yaw: the way it
@@ -783,7 +807,10 @@ export class LocalDog extends DogAvatar {
       this.kick.left -= give;
       if (this.kick.left <= 1e-6) this.kick = null;
     }
-    if (running) {
+    if (this.drift && !autoRun && input.brake && this.currentSpeed > maxSpeed * DRIFT_ARC.brakeSpeed) {
+      // braking in a drift: slower and tighter, and the drift goes on (shared/drift.js DRIFT_ARC.brake)
+      this.currentSpeed = Math.max(maxSpeed * DRIFT_ARC.brakeSpeed, this.currentSpeed - BRAKING * 0.6 * delta);
+    } else if (running) {
       this.currentSpeed = Math.min(this.currentSpeed + effectiveAcceleration * delta, maxSpeed);
     } else if (!autoRun && input.brake) {
       this.currentSpeed = Math.max(this.currentSpeed - BRAKING * delta, -REVERSE_SPEED);
@@ -1244,6 +1271,7 @@ export class LocalDog extends DogAvatar {
       this.skid.pose(delta, {
         steer: this.steer * steeringFactor / Math.max(1, Math.abs(this.steer)), effort,
         tier: this.drift ? driftTier(this.drift.charge) : 0, speed: this.currentSpeed, spinning: performance.now() < this.stunUntil,
+        slip: this.drift ? driftSlip(this.drift.steering.guide) : null,
       });
       // the boost out of a skid: a blue trail behind the dog while it lasts (a Golden Bone's is gold)
       const boostLeft = (this.driftBoostUntil - performance.now()) / 1000;
@@ -1318,6 +1346,7 @@ export class LocalDog extends DogAvatar {
           : offTrack || coastalSurface?.mud || soft ? '#ffbc75' : '#9fe49b'
       );
     }
+    if (DRIFT_DEBUG) this.#driftDebug();
     if (this.drift) {
       const tier = driftTier(this.drift.charge);
       hud.setSurface(tier ? (this.driftPerks.boost.super ? 'SUPER BOOST READY — LET GO!' : 'BOOST READY — LET GO!') : 'DRIFTING…', DRIFT_HUD_COLOURS[tier]);

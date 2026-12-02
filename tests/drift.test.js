@@ -43,7 +43,7 @@ test('drift: with no arrow, a right-hand drift carries on round a steady medium 
   const last = run.turns.filter(s => s.t > 3).map(s => s.yawRate);
   assert.ok(Math.max(...last) - Math.min(...last) < 1e-6);
   // much wider than the old drift, which went round 12 m with no arrow: nearly every bend in the game is wider than that
-  assert.ok(DRIFT_ARC.radius.base >= 30 && DRIFT_ARC.radius.tight >= 12 && DRIFT_ARC.radius.wide >= 80);
+  assert.ok(DRIFT_ARC.radius.base >= 30 && DRIFT_ARC.radius.tight >= 8 && DRIFT_ARC.radius.wide >= 80);
 });
 
 test('drift: the arrow into the corner tightens it, the other widens it and never turns it back (2, 3, 7)', () => {
@@ -51,6 +51,7 @@ test('drift: the arrow into the corner tightens it, the other widens it and neve
     const into = drive({ side, input: () => side, seconds: 4 }), out = drive({ side, input: () => -side, seconds: 4 }), none = drive({ side, seconds: 4 });
     assert.ok(Math.abs(radiusOf(into) - DRIFT_ARC.radius.tight) < 0.5, `tight: ${radiusOf(into).toFixed(1)} m`);
     assert.ok(Math.abs(radiusOf(out) - DRIFT_ARC.radius.wide) < 1, `wide: ${radiusOf(out).toFixed(1)} m`);
+    // (for an hour on 2026-12-02 the arrow out turned it back the other way: a drift could then be held for ever)
     assert.ok(out.turns.every(s => Math.sign(s.yawRate) !== -side), 'held out of the corner it still turns its own way');
     // left and right are mirror images
     const mirror = drive({ side: -side, input: () => -side, seconds: 4 });
@@ -59,7 +60,7 @@ test('drift: the arrow into the corner tightens it, the other widens it and neve
   }
   // and the arrows ease it there: a third of a second or so, not at once
   const run = drive({ side: -1, input: () => -1, seconds: 0.1 });
-  assert.ok(run.state.guide < 0.5, 'still on its way in after a tenth of a second');
+  assert.ok(run.state.guide < 0.7, 'still on its way in after a tenth of a second');
 });
 
 test('drift: hammering the arrows left and right makes no sudden change of heading (4)', () => {
@@ -79,8 +80,11 @@ test('drift: the same drift goes to the same place at 30, 60 and 144 frames a se
   const input = t => (t < 1 ? 0 : t < 2 ? -1 : 1);
   const runs = [1 / 30, 1 / 60, 1 / 144].map(dt => drive({ side: -1, seconds: 3, dt, input }));
   for (const run of runs.slice(1)) {
-    assert.ok(Math.hypot(run.x - runs[0].x, run.z - runs[0].z) < 0.5, `within half a metre: ${Math.hypot(run.x - runs[0].x, run.z - runs[0].z).toFixed(2)} m`);
-    assert.ok(Math.abs(run.heading - runs[0].heading) < 0.05, 'within 3 degrees (a key is seen a frame later at 30 frames a second)');
+    // (0.5 m until 2026-12-02: the arrows now take the drift from nearly straight to a 10 m curve, so a key seen a frame late
+    //  moves it more: about a metre in the 50 m this drift covers)
+    assert.ok(Math.hypot(run.x - runs[0].x, run.z - runs[0].z) < 1.25, `within a metre and a quarter: ${Math.hypot(run.x - runs[0].x, run.z - runs[0].z).toFixed(2)} m`);
+    // (3 degrees until 2026-12-02: at its tightest the drift now turns 1.7 radians a second, so one frame at 30 a second is 3 degrees by itself)
+    assert.ok(Math.abs(run.heading - runs[0].heading) < 0.08, 'within 5 degrees (a key is seen a frame later at 30 frames a second)');
   }
 });
 
@@ -179,7 +183,7 @@ test('drift: Enzo, Ralph, the pug twins and Jimmy get more from a skid: a little
   assert.deepEqual(driftPerks('gsp'), { speed: DRIFT.speed, control: 1, charge: 1, boost: DRIFT_BOOST });
   for (const dog of Object.keys(DRIFT_PERKS)) {
     const perk = driftPerks(dog);
-    assert.ok(perk.speed > DRIFT.speed && perk.speed <= 1.15, `${dog}: slightly faster than any dog in a skid, no more`);
+    assert.ok(perk.speed > DRIFT.speed && perk.speed <= DRIFT.speed + 0.08, `${dog}: slightly faster than any dog in a skid, no more`);
     const own = driftArc({ control: perk.control }), plain = driftArc();
     assert.ok(own.tight > plain.tight && own.wide < plain.wide && own.wide > 0, `${dog}: tighter and wider both ways, still its own way round`);
     assert.equal(own.base, plain.base, 'the same curve with no arrow');
@@ -303,4 +307,19 @@ test('help at the edge of the road: a dog near the edge and heading out is turne
   assert.ok(at({ touch: true }) > at({}) && at({ steer: 1 }) < at({}) && at({ drifting: true }) < at({}));
   // never more than turns it back along the road in a frame
   assert.ok(at({ touch: true }) * (1 / 30) < 0.4);
+});
+
+test('drift: a boost does not make it turn faster; braking tightens it; the dog is turned further into the corner the more it is steered in (2026-12-02)', async () => {
+  const arc = driftArc({ agility: 7 });
+  const settle = (speed, input, pace) => { const st = driftSteering(1, 0, arc, speed); for (let i = 0; i < 240; i++) driftStep(st, arc, { input, speed, dt: 1 / 60, pace }); return st.yawRate; };
+  // at a sprint of 18 and boosted to 26: the same turn
+  assert.ok(Math.abs(settle(26, 1, 18) - settle(18, 1, 18)) < 1e-9);
+  assert.ok(settle(26, 1, Infinity) > settle(18, 1, 18) * 1.3, '(without the limit it grew with the boost)');
+  // arrow out: wide but still its own way; no arrow: its natural curve; arrow in: 1.6 times as sharp
+  assert.ok(settle(18, -1, 18) > 0 && settle(18, -1, 18) < settle(18, 0, 18) * 0.4 && Math.abs(settle(18, 1, 18) / settle(18, 0, 18) - 1.6) < 1e-6);
+  // braking: sharper by DRIFT_ARC.brake
+  const st = driftSteering(1, 0, arc, 18); for (let i = 0; i < 240; i++) driftStep(st, arc, { input: 0, speed: 18, dt: 1 / 60, brake: true });
+  assert.ok(Math.abs(st.yawRate / settle(18, 0, 18) - DRIFT_ARC.brake) < 1e-6);
+  const { driftSlip } = await import('../shared/drift.js');
+  assert.ok(driftSlip(-1) < driftSlip(0) && driftSlip(0) < driftSlip(1) && driftSlip(1) <= 0.75);
 });

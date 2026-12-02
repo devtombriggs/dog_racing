@@ -21,12 +21,15 @@ export const DRIFT = {
   endEffort: 0.2,      // ...and below this it has lost its pace and the skid is over, with nothing for it
   // The sparks.  `charge` builds by a second a second steering into the skid, more slowly holding it
   // straight and slowly steering out of it (so weaving down a straight earns next to nothing)
-  chargeOut: 0.3, chargeHeld: 0.65, chargeIn: 1,
+  // (0.3 / 0.65 / 1 until 2026-12-02: with no arrow it now builds nearly as fast as steering in, so keys are as good as a stick)
+  chargeOut: 0.52, chargeHeld: 0.8, chargeIn: 1,
   tiers: [0.4],        // charge at which the blue sparks come (a dog of Drift 7: half a second steering in).  Only one colour
-  speed: 1.06,         // top speed as a skid starts (any dog: so that it does not look as if it slows to drift)...
+  // (Tom, 2026-12-02: "it looks like it doesn't give you a speed boost when you start drifting anymore": it was 1.06, and
+  //  showed only because a hard turn used to cost more speed than it does now; and speed built at 2)
+  speed: 1.12,         // top speed as a skid starts (any dog): a little boost for starting one...
   speedGain: 0.09,     // ...and this much more by the time it has been held `speedSeconds` (it pulls away from a dog not drifting)
   speedSeconds: 3,
-  speedQuick: 2,       // how much faster speed builds in a skid, so that it keeps up
+  speedQuick: 3.5,      // how much faster speed builds in a skid, so that it keeps up
   statCharge: 0.1,     // how much sooner the sparks come per point of Drift over 7
   // How it looks (the game, not the rules)
   swing: 0.38,         // how far the dog is turned into the corner beyond the way it is heading (radians)
@@ -39,10 +42,22 @@ export const DRIFT = {
 // The drift's own curve, and how it is steered.  The radii are at any speed (a drift is a curve, not a spin): for
 // scale, most bends in the game are 50 to 250 m round and the tightest tenth of them 25 to 120 m.
 export const DRIFT_ARC = {
-  radius: { tight: 16, base: 40, wide: 150 },   // metres: arrow into the corner / no arrow / arrow out of it (agility 7)
+  // (Tom, 2026-12-02: "if we are drifting while going too fast, we want to be able to guide round corners, speed boost, guide
+  //  again. Currently it just turns so fast one way if you have a speed boost": no arrow was 40 m and arrow out 150 m, the
+  //  arrows moved it at 3.5 and the turn at 3, and the turn grew with every boost)
+  // (and the same evening, "still hard turning into the turn": ordinary steering had been made quicker than the drift's
+  //  tightest, 16 m; it is 10 m now, as tight as the dog turns without drifting)
+  // (then the arrow out was made to turn the dog back the other way, and "now you can just hold drift forever": so, from the
+  //  brief Tom pasted that evening, after Mario Kart 8: a drift is locked to its side; with no arrow it goes round `base`;
+  //  the arrow in makes the curve `tighten` times as sharp, the arrow out `widen` of it, and never the other way)
+  // (the brief's 1.6 and 0.35; the arrow out is 0.25 here, because the game's long bends are up to 100 m round and a drift has to be able to follow them)
+  radius: { tight: 32 / 1.6, base: 32, wide: 32 / 0.25 },   // metres: arrow into the corner / no arrow / arrow out of it (agility 7), at a sprint
+  brake: 1.25,         // braking in a drift: the curve this much sharper (and the dog slower: brakeSpeed)
+  brakeSpeed: 0.72,    // ...held down to this share of its top speed
+  slip: [0.26, 0.49, 0.7],   // how far the dog is turned into the corner beyond the way it is going (radians): arrow out, none, in
   agility: 0.06,       // each point of agility over 7 makes all three this share tighter (Meela wider; Ralph, Rocky tighter)
-  steerRate: 3.5,      // how quickly the arrows move the drift between wide and tight (the whole way, -1 to 1, is 2)
-  yawAccel: 3,         // radians a second, a second: the most the turn itself can change by (no snapping)
+  steerRate: 10,       // how quickly the drift answers the arrows (a second: it eases towards them, the same at any frame rate)
+  yawAccel: 4.5,       // radians a second, a second: the most the turn itself can change by (no snapping)
   weight: [0.8, 1.2],  // the quickness of both, for the heaviest dog and the lightest (by size: Jazz and Enzo are slow to answer)
   hopSeconds: 0.25,    // HOP: the curve begins at once, but the sparks only build once it is down
   exitSeconds: 0.35,   // EXITING: for this long after letting go...
@@ -66,7 +81,13 @@ export function driftArc({ agility = 7, size = 1, control = 1 } = {}) {
   };
 }
 
-/** The drift's curvature (1 / radius) for this much steering into it: 1 all the way in, 0 none, -1 all the way out.  Never below the wide curve. */
+/** How far the dog is turned into the corner beyond its travel (radians) for this much steering into the drift (-1 to 1) */
+export function driftSlip(guide) {
+  const [out, none, into] = DRIFT_ARC.slip, g = Math.max(-1, Math.min(1, guide));
+  return g >= 0 ? none + (into - none) * g : none + (out - none) * -g;
+}
+
+/** The drift's curvature (1 / radius) for this much steering into it: 1 all the way in, 0 none, -1 all the way out.  Never below the wide curve: a drift does not turn back. */
 export function driftCurvature(arc, guide) {
   const g = Math.max(-1, Math.min(1, guide));
   return g >= 0 ? arc.base + (arc.tight - arc.base) * g : arc.base + (arc.wide - arc.base) * -g;
@@ -91,13 +112,15 @@ export function driftSteering(side, yawRate = 0, arc = null, speed = 0) {
  * One step of a drift's steering.  input: the arrows (-1 to 1, + left).  speed: m/s.  curvature: instead of the arrows,
  * the curve wanted (accessibility mode's own drift).  The arrows move `guide` towards in or out at the arc's steerRate; the
  * turn (`yawRate`, radians a second, + left) follows the curve at the dog's speed, changing by no more than yawAccel a
- * second.  Both change steadily, whatever the frame rate.  Returns the state.
+ * second.  Both change steadily, whatever the frame rate.  pace: the speed above which the turn no longer grows (m/s).
+ * Returns the state.
  */
-export function driftStep(state, arc, { input = 0, speed, dt, curvature = null }) {
-  const want = Math.max(-1, Math.min(1, input * state.side)), most = arc.steerRate * dt;
-  state.guide += Math.max(-most, Math.min(most, want - state.guide));
-  const curve = curvature == null ? driftCurvature(arc, state.guide) : Math.max(arc.wide, Math.min(arc.tight, curvature));
-  const target = state.side * curve * Math.abs(speed), turn = arc.yawAccel * dt, was = state.yawRate;
+export function driftStep(state, arc, { input = 0, speed, dt, curvature = null, pace = Infinity, brake = false }) {
+  const want = Math.max(-1, Math.min(1, input * state.side));
+  state.guide += (want - state.guide) * (1 - Math.exp(-arc.steerRate * dt));
+  const curve = (curvature == null ? driftCurvature(arc, state.guide) : Math.max(arc.wide, Math.min(arc.tight, curvature))) * (brake ? DRIFT_ARC.brake : 1);
+  // (a boost does not make it turn faster: over `pace`, the dog's own sprint, the turn stays as it was and the curve widens)
+  const target = state.side * curve * Math.min(Math.abs(speed), pace), turn = arc.yawAccel * dt, was = state.yawRate;
   state.yawRate += Math.max(-turn, Math.min(turn, target - state.yawRate));
   state.turned = (was + state.yawRate) / 2 * dt;          // how far it turned this step (the average of the turn over it)
   state.seconds += dt;
@@ -121,7 +144,7 @@ export const SUPER_DRIFT_BOOST = { ...DRIFT_BOOST, speed: 1.4, quick: 2.2, secon
 //   boost    what letting go on blue is worth to them: the super boost
 // Each of them has a skid of its own to go with it (src/config/dogs.js `skid`): Enzo glides round on his belly,
 // Ralph hops on a skateboard, one of the pug twins jumps on the other's back, and Jimmy's cart skids.
-const PERK = { speed: 1.12, control: 1.4, charge: 2, boost: SUPER_DRIFT_BOOST };
+const PERK = { speed: 1.18, control: 1.4, charge: 2, boost: SUPER_DRIFT_BOOST };
 export const DRIFT_PERKS = { enzo: PERK, ralph: PERK, baz_naz: PERK, jimmy: PERK };
 const NO_PERKS = { speed: DRIFT.speed, control: 1, charge: 1, boost: DRIFT_BOOST };
 export const driftPerks = dogId => DRIFT_PERKS[dogId] ?? NO_PERKS;

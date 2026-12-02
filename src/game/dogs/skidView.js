@@ -107,7 +107,8 @@ export class SkidView {
   // it is heading, its legs folded, its tail and head moving, the hop, and the dust and sparks.
   // steer: -1 (right) to 1 (left).  effort: 0 to 1.  tier: its sparks (0 none yet).  spinning: it has been
   // knocked over and is being spun: leave its heading alone
-  pose(delta, { steer, effort, tier = 0, speed = 0, spinning = false }) {
+  // slip: how far it is turned into the corner (radians: shared/drift.js driftSlip); without it, DRIFT.swing
+  pose(delta, { steer, effort, tier = 0, speed = 0, spinning = false, slip = null }) {
     const { avatar, skid } = this, { model, bones } = avatar, config = this.config;
     if (!model) return;
     this.turned += ((skid?.side ?? 0) - this.turned) * (1 - Math.exp(-9 * delta));
@@ -119,7 +120,8 @@ export class SkidView {
     if (config?.bend) applySkidPose(bones, config.bend, this.slideWeight);
     const moved = this.turned !== 0 || this.hop < 1;
     if (!spinning && (moved || this.posed)) {
-      model.rotation.y = this.turned * DRIFT.swing;
+      this.slip = (this.slip ?? DRIFT.swing) + ((slip ?? DRIFT.swing) - (this.slip ?? DRIFT.swing)) * (1 - Math.exp(-8 * delta));
+      model.rotation.y = this.turned * this.slip;
       // (the hop is for show: it is on the ground as far as the race is concerned)
       model.position.y = this.hop < 1 ? 4 * this.hop * (1 - this.hop) * DRIFT.hopHeight * avatar.config.scale : 0;
       this.posed = moved;
