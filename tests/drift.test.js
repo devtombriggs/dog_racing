@@ -208,9 +208,9 @@ test('drift: for Enzo, Ralph, the twins and Jimmy, blue comes almost at once and
   for (const dog of ['gsp', 'second_dog', 'casper']) assert.deepEqual(driftBoost(1, driftPerks(dog)), DRIFT_BOOST, `${dog}: a bone's boost`);
 });
 
-test('hitting a wall costs speed: a fifth of it for a brush, three quarters straight in, and a dog against one is held under its pace', async () => {
+test('hitting a wall costs speed: a little for a brush, three quarters straight in, and a dog against one is held under its pace', async () => {
   const { WALL, speedAfterWall } = await import('../shared/handling.js');
-  assert.ok(Math.abs(speedAfterWall(18, 0) - 18 * 0.8) < 1e-9);
+  assert.ok(Math.abs(speedAfterWall(18, 0) - 18 * (1 - WALL.glance)) < 1e-9 && WALL.glance <= 0.1);      // (a brush was a fifth until 2026-12-02: too hard)
   assert.ok(Math.abs(speedAfterWall(18, 1) - 18 * 0.25) < 1e-9);
   assert.ok(speedAfterWall(18, 0.5) < speedAfterWall(18, 0) && speedAfterWall(18, 0.5) > speedAfterWall(18, 1));
   assert.equal(speedAfterWall(18, 5), speedAfterWall(18, 1));
@@ -285,4 +285,22 @@ test('drift: a skidding dog is let down on to its paws the same on a hill as on 
   // the skid's own sit-back and its lean are not taken out: the paw they put lowest is the one that comes to the road
   model.position.y = 0; model.rotation.set(0.35 - 0.1, 0, 0.2);
   assert.ok(lowestPaw(group, model, bones, 0.35) < 0.21 - 0.02);
+});
+
+test('help at the edge of the road: a dog near the edge and heading out is turned back along it; in the middle, heading in, or off the road, it is left alone', async () => {
+  const { edgeHelp, EDGE_HELP } = await import('../shared/handling.js');
+  const road = { halfWidth: 8 };
+  // on the left edge, pointing left (out): turned right; and the mirror of it
+  assert.ok(edgeHelp({ ...road, left: 7, out: 0.4 }) < 0);
+  assert.equal(edgeHelp({ ...road, left: -7, out: -0.4 }), -edgeHelp({ ...road, left: 7, out: 0.4 }));
+  // nothing in the middle, heading back in, or once it has left the road (a short cut)
+  assert.equal(edgeHelp({ ...road, left: 2, out: 0.4 }), 0);
+  assert.equal(edgeHelp({ ...road, left: 7, out: -0.2 }), 0);
+  assert.equal(edgeHelp({ ...road, left: 8 * EDGE_HELP.beyond + 0.5, out: 0.4 }), 0);
+  // stronger nearer the edge and on a phone; weaker steering out on purpose and in a skid
+  const at = extra => Math.abs(edgeHelp({ ...road, left: 7, out: 0.4, ...extra }));
+  assert.ok(at({}) > Math.abs(edgeHelp({ ...road, left: 5, out: 0.4 })));
+  assert.ok(at({ touch: true }) > at({}) && at({ steer: 1 }) < at({}) && at({ drifting: true }) < at({}));
+  // never more than turns it back along the road in a frame
+  assert.ok(at({ touch: true }) * (1 / 30) < 0.4);
 });

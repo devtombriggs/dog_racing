@@ -9,13 +9,15 @@
 
 export const HANDLING = {
   turnRateSlow: 2.6,    // turning speed at a walk or trot (radians per second)
-  turnRateSprint: 1.5,  // turning speed flat out: lower = wider arcs
-  steerResponse: 5,     // how quickly a turn builds and fades: lower = heavier
-  turnSpeedLoss: 0.3,   // share of top speed lost while turning hard at a sprint (a dog of agility 7: shared/dogStats.js)
+  // (Tom, 2026-12-02: "you can't turn fast enough and constantly hit the walls... anyone can win with 10% skill, not 90":
+  //  flat out it was 1.5, the response 5, the grip 5 and the speed lost in a turn 0.3)
+  turnRateSprint: 2.05, // turning speed flat out: lower = wider arcs
+  steerResponse: 7.5,   // how quickly a turn builds and fades: lower = heavier
+  turnSpeedLoss: 0.2,   // share of top speed lost while turning hard at a sprint (a dog of agility 7: shared/dogStats.js)
   topEndAcceleration: 0.3, // share of its acceleration a dog still has flat out: the last of its speed comes slowly,
                         // so speed lost in a turn takes time to win back (agility 7; more for an agile dog)
   gripSlow: 16,         // how tightly travel follows the nose at low speed
-  gripSprint: 5,        // ...and flat out: lower = more drift through a turn
+  gripSprint: 8,        // ...and flat out: lower = more drift through a turn
   lean: 0.2,            // body roll into a turn (radians)
   bend: 0.07,           // how far the spine, neck and tail curve into a turn
   fullSteerSpeed: 4,    // below this speed the dog turns less...
@@ -34,12 +36,39 @@ export const HANDLING = {
 // there is no soft ground to slow it first).  It costs speed at once, more the squarer the hit, and a dog
 // scraping along one is held well under its pace.  It also ends a skid, with nothing for it.
 export const WALL = {
-  glance: 0.2,       // share of its speed lost touching a wall at a shallow angle...
+  glance: 0.08,      // share of its speed lost touching a wall at a shallow angle...
   square: 0.75,      // ...and running straight into one
-  scrape: 0.7,       // share of its top speed it can hold while it is against one
+  scrape: 0.78,      // share of its top speed it can hold while it is against one
   again: 0.5,        // seconds after a hit before another counts as a new hit
   softBelow: 0.9,    // ground that already slows a dog to under this share is the penalty there: the wall costs no speed
 };
+// Help at the edge of the road, for every player (Tom, 2026-12-02, after Mario Kart's smart steering): a dog near the edge
+// and heading out of the road is turned back along it, more the nearer the edge and the more it is pointing out.  It does not
+// drive for the player: in the middle of the road, or heading back in, it does nothing.
+export const EDGE_HELP = {
+  from: 0.5,         // it begins this share of the way from the middle of the road to its edge...
+  full: 0.92,        // ...and is at its strongest here
+  rate: 4.2,         // how quickly the dog is turned back along the road at its strongest (a share of its heading out, a second)
+  touch: 1.5,        // on a phone's buttons: this much stronger
+  against: 0.35,     // with the player steering out on purpose (a short cut, the other road at a fork): only this share of it
+  beyond: 1.25,      // further out than this share of the road's half width the dog has left the road: no help
+  drift: 0.5,        // in a skid: this share of it
+};
+/**
+ * How fast to turn a dog back along the road (radians a second, signed as the heading is: + left).
+ * left: metres left of the road's middle; halfWidth; out: the dog's heading against the road's (radians, + to the left);
+ * steer: the player's steering (-1 to 1, + left); touch, drifting: booleans.
+ */
+export function edgeHelp({ left, halfWidth, out, steer = 0, touch = false, drifting = false }) {
+  const side = Math.sign(left), share = Math.abs(left) / Math.max(halfWidth, 0.5);
+  if (!side || share <= EDGE_HELP.from || share > EDGE_HELP.beyond) return 0;
+  const leaving = out * side;                        // + : pointing out of the road
+  if (leaving <= 0) return 0;
+  const near = Math.min(1, (share - EDGE_HELP.from) / (EDGE_HELP.full - EDGE_HELP.from));
+  const k = near * near * (3 - 2 * near) * EDGE_HELP.rate * (touch ? EDGE_HELP.touch : 1) * (steer * side > 0.3 ? EDGE_HELP.against : 1) * (drifting ? EDGE_HELP.drift : 1);
+  return -side * Math.min(leaving, 0.9) * k;
+}
+
 /** The speed a dog keeps hitting a wall.  squareness: 0 brushing along it, 1 straight into it */
 export function speedAfterWall(speed, squareness) {
   const s = Math.max(0, Math.min(1, squareness));

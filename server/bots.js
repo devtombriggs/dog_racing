@@ -278,6 +278,13 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
   //   skidBoost  the boost it let go into: { speed, quick, easeOut, until }
   //   inBend     it is in a bend it has already made its mind up about
   //   wideUntil  it has run wide into the wall, and is against it until then: { until, side }
+  // too far in front of the players (botLevels.js holdBack): 0 not at all, 1 fully.  world.lead: metres ahead of the best-placed player
+  const holdBack = L.holdBack ?? { from: 0, full: 1, slow: 0, wander: 1, mistakes: 1 };
+  const held = world => {
+    if (!L.holdBack || !(world?.lead > holdBack.from)) return 0;
+    const t = Math.min(1, (world.lead - holdBack.from) / (holdBack.full - holdBack.from));
+    return t * t * (3 - 2 * t);
+  };
   const perks = driftPerks(dog), drifting = L.drift ?? { chance: 0, seconds: 0, wall: 0 };
   const arc = driftArc({ agility: stats.agility, control: perks.control });
   let skid = null, skidBoost = null, inBend = false, wide = null;
@@ -382,7 +389,7 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
     if (!able || effort < DRIFT.startEffort || random() >= drifting.chance) return;
     const hold = lerp(0.6, 1, random()) * drifting.seconds;
     // (a bend that curves to + is a turn to the right: its rotation falls)
-    skid = { side: -Math.sign(bend), charge: 0, from: time, until: time + hold, wallAt: random() < drifting.wall ? time + lerp(0.3, 0.8, random()) * hold : null };
+    skid = { side: -Math.sign(bend), charge: 0, from: time, until: time + hold, wallAt: random() < drifting.wall * (1 + (holdBack.mistakes - 1) * held(world)) ? time + lerp(0.3, 0.8, random()) * hold : null };
   }
 
   // ----- where across the road to run
@@ -393,7 +400,7 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
     for (let d = 4; d <= reach + 8; d += 4) { bend += route.pointAt(s + d).curvature; count += 1; }
     bend /= count;
     let target = limit * (clamp(bend / 0.025, -1, 1) * L.line + lane
-      + L.wander * (0.6 * Math.sin(time * 0.5 + phase[0]) + 0.4 * Math.sin(time * 1.3 + phase[1])));
+      + Math.min(0.6, L.wander * (1 + (holdBack.wander - 1) * held(world))) * (0.6 * Math.sin(time * 0.5 + phase[0]) + 0.4 * Math.sin(time * 1.3 + phase[1])));
 
     // Poppy's wave steers itself, wandering from side to side
     if (world.special?.steerLocked) return clamp(Math.sin(time * 1.1) * (world.special.wander ?? 0.5) * route.pointAt(s).halfWidth, -limit, limit);
@@ -488,7 +495,7 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
       const spare = pace * (fall - rise) - (jump.s1 - jump.s0);
       let from = pace * (rise + tick) - Math.min(0, spare) / 2;
       // misjudged: goes too late.  (A moving platform is missed more often: falling into the Undercity is part of Neon Nexus)
-      if (jump.must && decide(`${jump.id}:${lap()}:${attempt}`, jump.platform ? L.platformMiss ?? L.jumpMiss : L.jumpMiss)) from = -1.2;
+      if (jump.must && decide(`${jump.id}:${lap()}:${attempt}`, (jump.platform ? L.platformMiss ?? L.jumpMiss : L.jumpMiss) * (1 + (holdBack.mistakes - 1) * held(world)))) from = -1.2;
       if (gap <= from) return true;
     }
     // a chew toy it cannot steer round, a sheep or a pig about to be under its paws
@@ -624,7 +631,7 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
     if (!ground.rough) roughPass = false; else if (boneUntil > time) roughPass = true;
     driftRound(dt, ground, world);
     const top = topSpeed(ground, world);
-    let cap = finishing ? 0 : top * L.pace;
+    let cap = finishing ? 0 : top * L.pace * (1 - holdBack.slow * held(world));       // (eased off, too far in front of the players)
     if (wide && time < wide.until) cap = Math.min(cap, sprintSpeed * WALL.scrape);       // (against the wall)
     if (world.special?.speed) cap = top;                     // a special carries the dog along by itself
     const limit = route.limitAt(s + Math.max(4, speed * 0.4));

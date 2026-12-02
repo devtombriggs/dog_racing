@@ -14,7 +14,7 @@ import { entersBurrow, woodlandWaterAt, woodlandDogY } from '../shared/wendoverD
 import { BURROWS, BURROW_CHECKPOINTS, BURROWS_PER_LAP } from '../shared/burrows.js';
 import { GRAND_PRIX, pointsForPlace } from '../shared/grandPrix.js';
 import { FROSTPEAK_CANNON } from '../shared/frostpeakCannon.js';
-import { createBot, AWAY_DRIVER } from './bots.js';
+import { botRoute, createBot, AWAY_DRIVER } from './bots.js';
 import { LOCAL_PLAYERS, RACE_DOGS, BOT_LEVEL_IDS } from '../shared/botLevels.js';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -2231,6 +2231,19 @@ function threatTo(room, player) {
   return nearest;
 }
 
+// How far in front of the best-placed player a computer dog is, in metres round the lap (0 or less: not in front; null: no
+// player is still racing).  The computer dogs ease off by it (shared/botLevels.js holdBack)
+function leadOverPlayers(room, player, route) {
+  const along = each => (each.lap ?? 0) * route.length + route.locate(each.position).s;
+  let best = null;
+  for (const each of room.players.values()) {
+    if (each.bot || each.away || each.finished || each.satOut) continue;
+    const at = along(each);
+    if (best == null || at > best) best = at;
+  }
+  return best == null ? null : along(player) - best;
+}
+
 function tickBots(room) {
   if (rooms.get(room.code) !== room || (room.status !== 'racing' && room.status !== 'finished')) { stopBots(room); return; }
   const now = Date.now();
@@ -2270,7 +2283,8 @@ function tickBots(room) {
         shielded: now < player.shieldUntil,
         slowed: now < (player.slowUntil ?? 0) ? (player.slowSpeed ?? QUAKE.speed) : 1,
         threat: threatTo(room, player),
-        raceSeconds: (now - room.startedAt) / 1000
+        raceSeconds: (now - room.startedAt) / 1000,
+        lead: player.bot ? leadOverPlayers(room, player, botRoute(room.mapId)) : null
       });
     }
     const sent = out?.position ?? player.position;

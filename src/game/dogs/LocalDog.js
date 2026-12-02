@@ -3,7 +3,7 @@ import { racingLineAt, PICKUP_PATHS } from '../../../shared/pickupSpots.js';
 import { bellyBounce, ghostsThrough, jumpsInSpecial, SPECIALS } from '../../../shared/specials.js';
 import { woodlandPlankAt, woodlandSwimMultiplier, woodlandBogAt, BOG_SPEED } from '../../../shared/wendoverData.js';
 import { BASE_SPEED, downhillSpeed, downhillShare, swimSpeed } from '../../../shared/dogStats.js';
-import { JUMP, STEEP_JUMP, DROP, WALL, speedAfterWall } from '../../../shared/handling.js';
+import { edgeHelp, JUMP, STEEP_JUMP, DROP, WALL, speedAfterWall } from '../../../shared/handling.js';
 import { PAD_KICK, stackBoosts } from '../../../shared/items.js';
 import { SLALOM } from '../../../shared/slalom.js';
 import { DRIFT, AUTO_DRIFT, DRIFT_ARC, driftPerks, driftCanStart, driftArc, driftSteering, driftStep, driftChargeRate, driftTier, driftBoost, driftBoostNow, driftSpeedNow, autoDriftHeld, autoDriftCurvature } from '../../../shared/drift.js';
@@ -835,6 +835,15 @@ export class LocalDog extends DogAvatar {
       this.steer += (turnInput - this.steer) * (1 - Math.exp(-response * delta));
       this.yawRate = turnRate * this.steer;
       group.rotation.y += this.yawRate * delta;
+    }
+
+    // Help at the edge of the road (shared/handling.js EDGE_HELP): heading out of it, the dog is turned back along it
+    if (!special?.steerLocked && !this.isJumping && this.currentSpeed > HANDLING.fullSteerSpeed) {
+      const road = this.#roadAhead();
+      if (road) {
+        const out = Math.atan2(Math.sin(group.rotation.y - road.yaw), Math.cos(group.rotation.y - road.yaw));
+        group.rotation.y += edgeHelp({ left: road.left, halfWidth: road.halfWidth, out, steer: turnInput, touch: Boolean(input.touch), drifting: Boolean(this.drift) }) * delta;
+      }
     }
 
     // Poppy's wave steers itself: it follows the road, wandering from side to side, so it only

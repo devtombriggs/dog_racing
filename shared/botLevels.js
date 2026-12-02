@@ -21,6 +21,11 @@ export const BOT_LEVELS = {
     itemSense: 0,          // 0: uses items at random; 1: when they will do some good; 2: aims and saves them
     pickups: 0.5,          // chance it goes for a Treat Box or a Golden Bone it could reach
     dodges: false,         // steers round chew toys
+    // Too far in front of the players (Tom, 2026-12-02: "we never want the CPU to be so far ahead, if 2 humans are way behind,
+    // make more mistakes"): this many metres ahead of the best-placed player it begins to ease off and to run worse, and at
+    // `full` metres it is `slow` of its pace down, wanders `wander` times as much and gets jumps and skids wrong `mistakes`
+    // times as often.  It only ever holds a computer dog back: one behind the players is not helped.  Hard has none.
+    holdBack: { from: 20, full: 90, slow: 0.26, wander: 2, mistakes: 3 },
     // Drifting (shared/drift.js).  A computer dog may skid round a bend like a player's, but not every bend, never
     // for long, and sometimes it gets it wrong:
     drift: {
@@ -33,6 +38,7 @@ export const BOT_LEVELS = {
     name: 'Medium',
     pace: 0.93, line: 0.3, wander: 0.18, foresight: 0.7, jumpMiss: 0.04, platformMiss: 0.07, reaction: [0.25, 0.6],
     itemDelay: [1, 4], itemSense: 1, pickups: 0.8, dodges: true,
+    holdBack: { from: 25, full: 100, slow: 0.22, wander: 2, mistakes: 3 },
     drift: { chance: 0.5, seconds: 1.3, wall: 0.14 },
   },
   hard: {

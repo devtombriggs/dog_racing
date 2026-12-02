@@ -273,3 +273,16 @@ test('Ralph flying and Enzo bouncing get the boost pads they pass over (Tom, 202
     assert.ok(inSpecial > running * 1.15, `${dog} in the special is faster than running: ${inSpecial.toFixed(1)} against ${running.toFixed(1)} m/s`);
   }
 });
+
+test('a computer dog far in front of the players eases off and wanders; Hard never does, and one behind is not helped', () => {
+  const far = (level, lead) => run({ mapId: 'farmyard', dog: 'gsp', level, seconds: 25, world: { lead } }).state.travelled;
+  for (const level of ['easy', 'medium']) {
+    const hold = BOT_LEVELS[level].holdBack;
+    assert.ok(hold && hold.slow >= 0.15 && hold.from < hold.full);
+    assert.ok(far(level, hold.full + 50) < far(level, 0) * 0.93, `${level}: slower when far ahead`);
+    assert.equal(far(level, -80), far(level, 0), `${level}: no help when behind`);
+    assert.equal(far(level, null), far(level, 0));
+  }
+  assert.equal(BOT_LEVELS.hard.holdBack, undefined);
+  assert.equal(far('hard', 300), far('hard', 0));
+});
