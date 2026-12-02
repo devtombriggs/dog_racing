@@ -5,6 +5,8 @@ import { createDriftEffects } from './driftEffects.js';
 import { createSkateboard } from './skateboard.js';
 import { createTaco } from './taco.js';
 import { createWheelFire } from './wheelFire.js';
+import { RIDES } from '../../cosmetics/rides.js';
+import { RIDE_SKID } from '../../config/dogs.js';
 
 // How a skid looks, for any dog in the race: the player's own (LocalDog) and everyone else's (RemoteDog,
 // which is told by the server that the dog is skidding).  What each dog does in one is its `skid` in
@@ -36,21 +38,35 @@ export class SkidView {
     this.fire = null;         // Jimmy's wheel fire downhill (wheelFire.js)
     this.posed = false;       // it has moved the model about, and has to put it back
     this.settled = false;
+    this.ride = null;         // what it skids on from the Shop (a key of RIDES), in place of its own skid
   }
+
+  // What this dog does in a skid: its own (config/dogs.js), or stood on its ride from the Shop
+  get config() { return this.ride ? { ...RIDE_SKID, life: this.avatar.config.skid?.life ?? RIDE_SKID.life, board: { kind: this.ride } } : this.avatar.config.skid; }
+
+  // A ride from the Shop (cosmetics/rides.js), or null for the dog's own skid again
+  setRide(id) {
+    if (this.board) { this.board.holder.removeFromParent(); this.board.dispose(); this.board = null; }
+    this.ride = id && RIDES[id] ? id : null;
+    this.ready();
+  }
+
+  // Its sparks and trail have a new look (cosmetics/trails.js: avatar.trailStyle): they are made again when next needed
+  restyle() { this.effects?.dispose(); this.effects = null; }
 
   // The model is in: where its paws are when it stands, and (Ralph) a skateboard long enough to stand on
   ready() {
-    const { avatar } = this, { config } = avatar;
+    const { avatar } = this, { config } = avatar, skid = this.config;
     if (avatar.model && !this.fire) this.fire = createWheelFire(this.scene, avatar);
-    if (!config.skid || !avatar.model) return;
+    if (!skid || !avatar.model) return;
     avatar.mixer?.update(0);
     this.stance = pawStance(avatar.group, avatar.bones);
-    const board = config.skid.board;
+    const board = skid.board;
     if (board && !this.board) {
       const { front, back, side } = this.stance;
       // (board.kind 'taco': Nacho's, in place of the skateboard)
-      const make = board.kind === 'taco' ? createTaco : createSkateboard;
-      this.board = make({ length: front - back + (board.longer ?? 0.2) * config.scale, width: Math.max(side * 2 + 0.07 * config.scale, 0.12 * config.scale), colour: board.colour, size: board.size });
+      const make = RIDES[board.kind] ?? (board.kind === 'taco' ? createTaco : createSkateboard);
+      this.board = make({ length: front - back + (board.longer ?? 0.2) * config.scale, width: Math.max(side * 2 + 0.07 * config.scale, 0.12 * config.scale), colour: board.colour, size: board.size ?? Math.min(1, Math.max(0.5, config.scale / 5)) });
       this.board.object.position.z = (front + back) / 2;
       this.board.holder = new THREE.Group();          // (turned and leant with the dog)
       this.board.holder.add(this.board.object);
@@ -61,7 +77,7 @@ export class SkidView {
 
   // In a skid the legs stop: a hop to start it, then a held slide.  Out of it, straight back into the stride
   clips(delta, skid) {
-    const { avatar } = this, config = avatar.config.skid;
+    const { avatar } = this, config = this.config;
     this.skid = config && avatar.model ? skid : null;
     this.hop = this.skid ? (performance.now() - this.skid.startedAt) / 1000 / DRIFT.hopSeconds : 1;
     const sliding = Boolean(this.skid) && this.hop >= 1;
@@ -92,7 +108,7 @@ export class SkidView {
   // steer: -1 (right) to 1 (left).  effort: 0 to 1.  tier: its sparks (0 none yet).  spinning: it has been
   // knocked over and is being spun: leave its heading alone
   pose(delta, { steer, effort, tier = 0, speed = 0, spinning = false }) {
-    const { avatar, skid } = this, { model, bones } = avatar, config = avatar.config.skid;
+    const { avatar, skid } = this, { model, bones } = avatar, config = this.config;
     if (!model) return;
     this.turned += ((skid?.side ?? 0) - this.turned) * (1 - Math.exp(-9 * delta));
     if (Math.abs(this.turned) < 0.002 && !skid) this.turned = 0;
@@ -109,7 +125,7 @@ export class SkidView {
       this.posed = moved;
     }
     if (skid) {
-      this.effects ??= createDriftEffects(this.scene);
+      this.effects ??= createDriftEffects(this.scene, this.avatar.trailStyle);
       this.effects.skid(delta, { group: avatar.group, side: skid.side, size: avatar.config.scale, tier, pace: speed });
     }
     this.effects?.update(delta);
@@ -117,20 +133,20 @@ export class SkidView {
 
   // Letting go into a boost: a burst of sparks.  big: the super boost
   burst(tier, big = false) {
-    this.effects ??= createDriftEffects(this.scene);
+    this.effects ??= createDriftEffects(this.scene, this.avatar.trailStyle);
     this.effects.burst({ group: this.avatar.group, size: this.avatar.config.scale, tier, big });
   }
 
   // While the boost lasts: a blue trail.  share: how much of it is left (0 to 1).  big: the super boost
   trail(delta, share, big = false) {
-    this.effects ??= createDriftEffects(this.scene);
+    this.effects ??= createDriftEffects(this.scene, this.avatar.trailStyle);
     this.effects.trail(delta, { group: this.avatar.group, size: this.avatar.config.scale, big, share });
   }
 
   // In the slide: sat back a little, and let down until its paws are on the ground (folded legs are shorter),
   // or on to its belly, or stood on its board
   settle(delta, { pitch = 0, speed = 0, grounded = true } = {}) {
-    const { avatar, board } = this, { model } = avatar, config = avatar.config.skid;
+    const { avatar, board } = this, { model } = avatar, config = this.config;
     if (!model || !config) return;
     const weight = grounded ? this.slideWeight : 0;
     if (weight > 0 || this.settled) {

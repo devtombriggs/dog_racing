@@ -8,6 +8,10 @@ import { PAD_KICK, stackBoosts } from '../../../shared/items.js';
 import { SLALOM } from '../../../shared/slalom.js';
 import { DRIFT, AUTO_DRIFT, DRIFT_ARC, driftPerks, driftCanStart, driftArc, driftSteering, driftStep, driftChargeRate, driftTier, driftBoost, driftBoostNow, driftSpeedNow, autoDriftHeld, autoDriftCurvature } from '../../../shared/drift.js';
 import { DRIFT_HUD_COLOURS } from './driftEffects.js';
+import { SLIPSTREAM, START_BOOST, inWake, slipstreamStep, burstNow } from '../../../shared/kartFeel.js';
+import { createWindStreaks } from './windStreaks.js';
+import { sfx } from '../../audio/sfx.js';
+import { coinPace } from '../../../shared/trackCoins.js';
 import { DOGS, STAT_EFFECT, WATER_ACCELERATION, statScale, swimShare, turnSpeedLoss, pickupShare } from '../../config/dogs.js';
 import { HANDLING, RUNNING_JUMP_SPEED } from '../../config/handling.js';
 import { CONTACT, dogMass, dogOverlap } from './contact.js';
@@ -101,6 +105,17 @@ export class LocalDog extends DogAvatar {
     this.arrowHeld = { side: 0, seconds: 0 };   // which way the steering is held, and for how long (accessibility mode's own skid)
     this.skid = new SkidView(this, race.stage.scene);     // how a skid looks (and what the pug twins take their stack from)
     this.driftPerks = driftPerks(dogId);   // what a slow dog gets from a skid on top of its Drift stat
+
+    // ---------------------------------
+    // SLIPSTREAM AND THE START BOOST (shared/kartFeel.js)
+    // ---------------------------------
+
+    this.draft = { charge: 0, restUntil: 0 };   // how long it has been in another dog's wake (slipstreamStep)
+    this.draftShow = 0;             // how strongly the slipstream's wind is drawn: 0 for the first second or so
+    this.burst = null;              // a slipstream's or a start's boost: { speed, seconds, easeOut, quick, kick, draft }
+    this.burstUntil = 0;
+    this.stallUntil = 0;            // held Go too early at the start: scrabbling on the spot until then
+    this.wind = createWindStreaks(race.stage.scene);
 
     // ---------------------------------
     // MOVEMENT SETTINGS
@@ -333,6 +348,8 @@ export class LocalDog extends DogAvatar {
   // Knocked over by a ball, a chew toy or a frisbee
   hit(stunMs) {
     this.stunLength = stunMs;
+    sfx.play('hit');
+    this.race.input.rumble(1, 350);
     this.stunUntil = performance.now() + stunMs;
     this.currentSpeed *= 0.15;
     this.padKick = null;
@@ -371,7 +388,7 @@ export class LocalDog extends DogAvatar {
     const { drift } = this;
     this.drift = null;
     if (drift) this.driftExitUntil = performance.now() + DRIFT_ARC.exitSeconds * 1000;      // EXITING: the steering comes back gently
-    if (wipe) { this.driftBoostUntil = 0; this.kick = null; }
+    if (wipe) { this.driftBoostUntil = 0; this.kick = null; this.burstUntil = 0; this.draft.charge = 0; }
     if (!drift || !boost) return;
     const tier = driftTier(drift.charge), earned = driftBoost(tier, this.driftPerks);
     if (!earned) return;
@@ -386,7 +403,60 @@ export class LocalDog extends DogAvatar {
       this.kick = { left: give, rate: give / DRIFT_ARC.kickSeconds, upTo: boosted };
     }
     this.skid.burst(tier, earned.super);
+    sfx.play(earned.super ? 'bigBoost' : 'boost');
+    this.race.input.rumble(earned.super ? 0.8 : 0.5, 180);
   }
+
+  // A burst of speed that is not a skid's: out of a slipstream, or off the start line
+  #startBurst(burst) {
+    this.burst = burst;
+    this.burstUntil = performance.now() + (burst.seconds + burst.easeOut) * 1000;
+    const boosted = this.sprintSpeed * stackBoosts(burst.speed, this.race.goldenBones.speedMultiplier());
+    const give = Math.max(0, Math.min(boosted - this.currentSpeed, this.sprintSpeed * (burst.speed - 1) * burst.kick + (burst.launch ?? 0)));
+    if (give > 0) this.kick = { left: give, rate: give / DRIFT_ARC.kickSeconds, upTo: boosted };
+  }
+
+  // GO: what the start gives, from when Go was pressed in the countdown (shared/kartFeel.js startVerdict)
+  startBoost(verdict) {
+    if (verdict === 'stall') {
+      this.stallUntil = performance.now() + START_BOOST.stall.seconds * 1000;
+      sfx.play('stall');
+      this.race.input.rumble(0.3, 400);
+      return;
+    }
+    const burst = START_BOOST[verdict];
+    if (!burst) return;
+    // (off the line it is standing still: the kick takes it straight up to a run)
+    this.currentSpeed = Math.max(this.currentSpeed, 0.01);
+    this.#startBurst({ ...burst, launch: this.runSpeed * burst.launch });
+    this.skid.burst(1, verdict === 'perfect');
+    sfx.play(verdict === 'perfect' ? 'bigBoost' : 'boost');
+    this.race.input.rumble(verdict === 'perfect' ? 0.9 : 0.5, 220);
+  }
+
+  // The slipstream: a few seconds right behind another dog, and then a boost (never at once, and nothing to see at first)
+  #slipstream(frame) {
+    const now = performance.now() / 1000, { remotes } = this.race;
+    let towed = false;
+    const able = !this.isJumping && !this.offTrack && !frame.special && !this.drift && performance.now() >= this.stunUntil;
+    if (able && now >= this.draft.restUntil) {
+      const me = { x: this.position.x, z: this.position.z, yaw: this.travelYaw, speed: this.currentSpeed };
+      for (const remote of remotes.values()) {
+        if (!remote.visible || Math.abs(remote.position.y - this.position.y) > 2.5) continue;
+        if (inWake(me, { x: remote.position.x, z: remote.position.z, yaw: remote.group.rotation.y, speed: remote.speed }, this.sprintSpeed)) { towed = true; break; }
+      }
+    }
+    const step = slipstreamStep(this.draft, { towed, dt: frame.delta, now });
+    this.draft = step.state;
+    this.draftShow = step.fired ? 0 : step.show;
+    if (step.fired) {
+      this.#startBurst({ ...SLIPSTREAM.boost, draft: true });
+      sfx.play('slipstream');
+      this.race.input.rumble(0.6, 250);
+    }
+    sfx.wind(this.draftShow * 0.8);
+  }
+
 
   // Run into a wall (shared/handling.js WALL).  into: metres it had gone into it this step.  ground: the share of
   // its pace the ground there leaves it (soft ground has already slowed it: the wall costs no more speed there).
@@ -396,6 +466,7 @@ export class LocalDog extends DogAvatar {
     if (frame.special || ground < WALL.softBelow || this.currentSpeed <= 0) return;
     const now = performance.now(), travelled = Math.abs(this.currentSpeed) * frame.delta;
     this.#endDrift(false, true);
+    if (now - this.wallAt > WALL.again * 1000 && this.currentSpeed > this.runSpeed) { sfx.play('wall'); this.race.input.rumble(0.7, 120); }
     // (in accessibility mode the dog skids by itself: a wall costs it less)
     const cost = this.race.session.state.accessibilityMode ? AUTO_DRIFT.wall : 1, was = this.currentSpeed;
     if (now - this.wallAt > WALL.again * 1000 && travelled > 1e-4) {
@@ -463,7 +534,9 @@ export class LocalDog extends DogAvatar {
     driftStep(steering, this.driftArc, { input: turnInput, speed: this.currentSpeed, dt: delta, curvature });
     // HOP -> DRIFTING: the sparks build once it is down, faster the further into the corner it is steered
     if (steering.seconds >= DRIFT_ARC.hopSeconds) {
+      const before = driftTier(drift.charge);
       drift.charge += driftChargeRate(this.stats.drift, auto ? AUTO_DRIFT.into : steering.guide, this.driftPerks.charge) * delta;
+      if (!before && driftTier(drift.charge)) { sfx.play('driftReady'); this.race.input.rumble(0.35, 90); }
     }
     return steering;
   }
@@ -519,7 +592,8 @@ export class LocalDog extends DogAvatar {
     return this.launchFlight ? 94
       : this.padKick && performance.now() < this.padKick.until ? (this.padKick.mega ? 92 : 86)
       : performance.now() < this.launchBoostUntil || goldenBones.isBoosting() || specials.physics(this.id)?.speed ? 84
-      : performance.now() < this.driftBoostUntil ? (this.driftBoost?.super ? 86 : 84) : 75;      // (a drift's boost: as a bone's, wider still for a super one)
+      : performance.now() < this.driftBoostUntil ? (this.driftBoost?.super ? 86 : 84)
+      : performance.now() < this.burstUntil ? 85 : 75;      // (a slipstream's or a start's)      // (a drift's boost: as a bone's, wider still for a super one)
   }
 
   update(delta) {
@@ -567,6 +641,7 @@ export class LocalDog extends DogAvatar {
     // (Enzo's Belly Bounce: where he is in the bounce, and the burst of speed that goes with it)
     if (frame.special?.bounce) frame.special = { ...frame.special, ...bellyBounce(frame.special, (performance.now() - (this.specialBegan ?? 0)) / 1000), bouncing: true };
 
+    this.#slipstream(frame);
     this.#accelerate(frame);
     this.#turn(frame);
     this.#advance(frame);
@@ -578,6 +653,14 @@ export class LocalDog extends DogAvatar {
     this.#followGround(frame);
     this.#animate(frame);
     this.#showGround(frame);
+    // wind lines: the slipstream's alone (Tom, 2026-12-02: they came on in every drift).  Faint as it builds (after its
+    // first second), strong through its boost; no other boost, and no skid, draws them
+    const drafting = performance.now() < this.burstUntil && Boolean(this.burst?.draft);
+    this.wind.update(delta, {
+      group: this.group, yaw: this.travelYaw, size: this.size, speed: this.currentSpeed,
+      strength: this.carried ? 0 : drafting ? 1 : this.draftShow * 0.55,
+      colour: drafting ? 0x9fdcff : 0xdff2ff,
+    });
   }
 
   // Standing in water of any depth: a pool, the sea, a river, or water beside the road (no jumping from it)
@@ -651,6 +734,7 @@ export class LocalDog extends DogAvatar {
     // the boost out of a skid (it stacks with a Golden Bone, a boost pad and a landing boost: shared/items.js stackBoosts)
     const driftLeft = (this.driftBoostUntil - padNow) / 1000;
     const driftNow = !this.driftBoost ? 1 : driftBoostNow(driftLeft, this.driftBoost.speed, this.driftBoost.easeOut);
+    const burstLeft = (this.burstUntil - padNow) / 1000;      // (a slipstream's or a start's boost)
     // Wet ground (the mud run): a dog slides where it was going and is slow to pick up speed
     const wet = coastalTrack?.rules.slip, slip = frame.slip = wet && !this.isJumping ? coastalGround.slippery ?? 0 : 0;
     const maxSpeed = frame.maxSpeed =
@@ -658,12 +742,14 @@ export class LocalDog extends DogAvatar {
       terrainMultiplier *
       hillMultiplier *
       // (every boost it has multiplies, never more than twice its top speed between them: Tom, 2026-11-27)
-      stackBoosts(
+      (frame.boost = stackBoosts(
         performance.now() < this.burrowBoostUntil ? this.burrowBoost : 1,
-        kickNow, driftNow,
+        kickNow, driftNow, burstNow(this.burst, burstLeft),
         this.drift ? driftSpeedNow((performance.now() - this.drift.startedAt) / 1000, this.driftPerks) : 1,
         performance.now() < this.launchBoostUntil ? this.launchBoost ?? world.launchTrack.launch.exitSpeedMultiplier : 1,
-        goldenBones.speedMultiplier()) *      // (a landing boost, a boost pad's and a skid's do not add up)
+        goldenBones.speedMultiplier())) *      // (a landing boost, a boost pad's and a skid's do not add up)
+      (padNow < this.stallUntil ? START_BOOST.stall.speed : 1) *
+      coinPace(session.state.raceCoins) *      // (the coins off the road it is carrying: shared/trackCoins.js)      // (held Go too early at the start)
       (world.proceduralTrack && performance.now() < this.recoveryUntil ? world.proceduralTrack.rules.respawnSpeedMultiplier : 1) *
       (special?.speed ?? 1) *
       (performance.now() < this.quakeUntil ? this.quakeSpeed : 1) *      // (Jazz's Earthquake)
@@ -677,6 +763,7 @@ export class LocalDog extends DogAvatar {
       (special?.speed ? 2.5 : 1) *
       goldenBones.accelerationMultiplier() *
       (kickLeft > 0 ? this.padKick.quick : 1) *
+      (burstLeft > 0 ? this.burst.quick : 1) *
       (driftNow > 1 ? this.driftBoost.quick : this.drift ? DRIFT.speedQuick : 1) *
       (steepRun && slope < 0 ? 1 - 4 * slope : 1) *      // gravity does the work going down the black run
       (inWater

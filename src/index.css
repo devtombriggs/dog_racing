@@ -119,6 +119,7 @@ html, body, #root {
 .race-countdown__word--loading { font-size: clamp(30px, 6vmin, 48px); animation: none; }
 .race-countdown__word--go { color: var(--zr-green); }
 .race-countdown__word--finished { color: var(--zr-yellow); }
+.race-countdown__word--final { color: var(--zr-yellow); font-size: clamp(40px, 9vmin, 84px); }
 @keyframes race-countdown-pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 /* the first dog is home: the time left, top centre */
@@ -337,3 +338,21 @@ html.touch .pause-menu__panel button { margin: 4px !important; padding: 12px 10p
 .race-spectate__who { display: flex; flex-direction: column; min-width: min(240px, 34vw); padding: 0 6px; text-align: center; }
 .race-spectate__who small { color: #c4d3f5; font-size: 12px; }
 .race-spectate__who b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.race-hud__coins { display: inline-flex; align-items: center; gap: 4px; }
+.race-hud__coins img { width: 1.1em; height: 1.1em; }
+
+/* the podium on the results card (ui/race/ResultsPanel.jsx) */
+.race-podium { display: flex; align-items: flex-end; justify-content: center; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.race-podium__step { display: flex; flex-direction: column; align-items: center; width: 92px; }
+.race-podium__step img { width: 62px; height: 62px; border-radius: 16px; border: 3px solid #fff; object-fit: cover; box-shadow: 0 3px 0 #0004; animation: race-podium-hop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+.race-podium__step b { max-width: 100%; margin: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; font-size: 13px; }
+.race-podium__step span { display: grid; place-items: start center; width: 100%; padding-top: 6px; border-radius: 10px 10px 0 0; color: #14224f; font: 400 20px/1 "Lilita One", "Arial Rounded MT Bold", sans-serif; }
+.race-podium__step--1 span { height: 64px; background: linear-gradient(#ffe27a, #ffc531); }
+.race-podium__step--2 span { height: 46px; background: linear-gradient(#eef2f7, #b9c4d6); }
+.race-podium__step--3 span { height: 32px; background: linear-gradient(#f0b78a, #c9793a); }
+.race-podium__step--1 img { width: 76px; height: 76px; border-color: #ffc531; animation-delay: 0.5s; }
+.race-podium__step--2 img { animation-delay: 0.25s; }
+.race-podium__step--you b { color: #ffd22e; }
+@keyframes race-podium-hop { from { transform: translateY(40px) scale(0.6); opacity: 0; } }
+@media (max-height: 520px) { .race-podium { display: none; } }

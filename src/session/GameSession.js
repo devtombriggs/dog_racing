@@ -1,5 +1,7 @@
 import { io } from 'socket.io-client';
-import { MAPS, DEFAULT_MAP } from '../../shared/maps.js';
+import { MAPS, DEFAULT_MAP, lapsFor } from '../../shared/maps.js';
+import { FINAL_LAP } from '../../shared/kartFeel.js';
+import { sfx } from '../audio/sfx.js';
 import { LOCAL_PLAYERS } from '../../shared/botLevels.js';
 import { SERVER_URL, VOICE_CHAT } from '../config/env.js';
 import { gameAudio } from '../audio/GameAudio.js';
@@ -25,6 +27,10 @@ const NO_RACE = {
   grandPrixResults: null,
   // what this race paid (a signed-in player): { race, grandPrix, total } coins (shared/shop.js), or null
   coinsEarned: null,
+  // coins off the road that this player's dog is carrying (shared/trackCoins.js)
+  raceCoins: 0,
+  // a time trial (game/ghost.js): the best time on this map before this run (null: none yet), and whether this run beat it
+  ghostBest: null, ghostBeaten: false,
   // home, and watching another dog run: its player id (null: this player's own dog)
   spectating: null
 };
@@ -78,6 +84,7 @@ export class GameSession {
   raceFinished = false;
   raceStart = null;          // performance clock at GO
   voteDeadline = 0;          // performance clock when the map vote closes
+  countdownTwoAt = null;     // performance clock when the countdown's "2" showed (the start boost: shared/kartFeel.js)
   singlePlayer = false;
 
   state = {
@@ -127,6 +134,7 @@ export class GameSession {
   #noticeTimer = null;
   #listeners = new Set();
   #joinRequest = 0;
+  #couchJoining = false;
   #events = null;
   #watch = null;
   #muteKeyOn = false;
@@ -287,6 +295,7 @@ export class GameSession {
     this.raceGo = false;
     this.raceFinished = false;
     this.raceStart = null;
+    this.countdownTwoAt = null;
   }
 
   // ---------------------------------
@@ -362,6 +371,12 @@ export class GameSession {
 
       lobbyUpdated: (updatedRoom) => {
         this.set({ room: updatedRoom });
+        // (a player at this screen who is no longer in the room: removed by the host)
+        const local = this.state.local;
+        if (local?.couch && !this.guest) {
+          const still = local.guests.filter(guest => !guest.socket?.connected || updatedRoom.players.some(player => player.id === guest.socket.id));
+          if (still.length !== local.guests.length) { for (const guest of local.guests) if (!still.includes(guest)) guest.disconnect(); if (!still.length) this.device = null; this.set({ local: still.length ? { couch: true, guests: still } : null }); }
+        }
         // Everyone has a dog (or the host pressed Next): on to the map vote
         if (updatedRoom.status === 'voting') {
           if (updatedRoom.voteMsLeft != null) this.voteDeadline = performance.now() + updatedRoom.voteMsLeft;
@@ -396,6 +411,7 @@ export class GameSession {
         if (!inRace()) return;
         console.log('Countdown:', data.number);
         if (data.number === 3 && !this.guest) gameAudio.playRace('countdown');
+        if (data.number === 2) this.countdownTwoAt = performance.now();
         this.set({ racePhase: String(data.number) });
       },
 
@@ -411,6 +427,14 @@ export class GameSession {
       raceProgress: (data) => {
         if (data.playerId !== this.state.socketId || !inRace()) return;
 
+        // on to the last lap (of more than one): a fanfare, the words, and the music picks up
+        const laps = lapsFor(this.state.room?.mapId ?? DEFAULT_MAP);
+        if (!data.finished && data.lap > this.state.lap && data.lap === laps && laps > 1) {
+          if (!this.guest) { sfx.play('finalLap'); gameAudio.setMusicRate(FINAL_LAP.musicRate); }
+          this.set({ racePhase: 'FINAL LAP!' });
+          setTimeout(() => { if (this.state.racePhase === 'FINAL LAP!') this.set({ racePhase: '' }); }, FINAL_LAP.bannerMs);
+        }
+        if (data.finished && !this.state.finishTime && !this.guest) sfx.play('finish');
         this.set({ lap: data.lap, checkpoint: data.checkpoint });
         if (data.totalCheckpoints !== undefined) this.set({ totalCheckpoints: data.totalCheckpoints });
 
@@ -423,6 +447,10 @@ export class GameSession {
 
       raceStandings: (data) => {
         if (!Array.isArray(data?.standings)) return;
+        // gained or lost a place: a short sound either way
+        const placeOf = list => list.find(entry => entry.playerId === this.state.socketId)?.place;
+        const was = placeOf(this.state.standings), is = placeOf(data.standings);
+        if (was && is && was !== is && this.raceGo && !this.guest) sfx.play(is < was ? 'placeUp' : 'placeDown');
         this.set({ standings: data.standings });
         // (the dog being watched is home: on to the next one still running, if there is one)
         const watching = this.state.spectating;
@@ -708,6 +736,60 @@ export class GameSession {
     });
   };
 
+  // ---------------------------------
+  // SPLIT SCREEN IN A MULTIPLAYER ROOM (Tom, 2026-12-02): another player at this screen joins the room this player is in,
+  // as "<name> - guest", and the race is split between them.  first: what this player drives with from now on;
+  // device: what the new player pressed to join ({ type: 'keyboard' } or { type: 'pad', index }).
+  // ---------------------------------
+  addCouchPlayer = (device, first) => {
+    const room = this.state.room;
+    if (!room || room.singlePlayer || !this.socket?.connected || this.#couchJoining) return;
+    if (this.localSessions.length >= LOCAL_PLAYERS) return;
+    this.#couchJoining = true;
+    const done = (error = '') => { this.#couchJoining = false; if (error) this.set({ error }); };
+    this.socket.emit('couchKey', (response) => {
+      if (!response?.success) return done(response?.error || 'Could not add a player');
+      const guest = new GameSession({ guest: true });
+      guest.device = device;
+      const timer = setTimeout(() => { guest.disconnect(); done('Could not connect the second player'); }, 8000);
+      guest.connect();
+      guest.socket.once('connect', () => {
+        guest.socket.emit('joinGame', { roomCode: response.roomCode, couchKey: response.key }, (joined) => {
+          clearTimeout(timer);
+          if (!joined?.success || this.state.room?.code !== response.roomCode) { guest.disconnect(); return done(joined?.error || 'Could not add a player'); }
+          guest.set({ room: joined.room });
+          if (!this.state.local) this.device = first;
+          this.set({ local: { couch: true, guests: [...(this.state.local?.guests ?? []), guest] } });
+          done();
+        });
+      });
+    });
+  };
+
+  // ...and one of them leaves again (index: 1 is the second player at this screen)
+  removeCouchPlayer = (index) => {
+    const local = this.state.local, guest = local?.couch ? local.guests[index - 1] : null;
+    if (!guest) return;
+    guest.socket?.emit('leaveGame'); guest.disconnect();
+    const guests = local.guests.filter(each => each !== guest);
+    if (!guests.length) this.device = null;
+    this.set({ local: guests.length ? { couch: true, guests } : null });
+  };
+
+  // Split screen, character select: the player at this screen with number `index` (0 is player 1) takes a dog, or gives
+  // theirs up to choose again.  Everyone picks at once (Tom, 2026-12-02: not one after the other)
+  pickDogFor = (index, dogId) => {
+    const socket = this.localSessions[index]?.socket, local = this.state.room?.local;
+    if (!socket?.connected) return;
+    this.set({ error: '' });
+    socket.emit('selectDog', { dog: dogId }, (response) => {
+      if (!response?.success) { this.set({ error: response?.error || 'Failed to select dog' }); return; }
+      gameAudio.playSelection(dogId);
+      if (local) socket.emit('setReady', { ready: true });
+    });
+  };
+  unpickDogFor = (index) => { this.localSessions[index]?.socket?.emit('changeDog'); };
+
   /** Split screen: every player's session, player 1's (this one) first */
   get localSessions() { return this.state.local ? [this, ...this.state.local.guests] : [this]; }
 
@@ -815,6 +897,14 @@ export class GameSession {
     });
   };
 
+  // Host only: the race's options ({ mirror }: shared/raceRules.js)
+  setRules = (change) => {
+    this.set({ error: '' });
+    this.socket?.emit('setRules', change, (response) => {
+      if (!response?.success) this.set({ error: response?.error || 'Could not change the race' });
+    });
+  };
+
   // Tell the other players which dog this one is looking at
   hoverDog = (dogId) => {
     this.set({ hoveredDog: dogId });
@@ -885,6 +975,7 @@ export class GameSession {
   // Back to the lobby, at any time (Tom, 2026-11-27).  While the race is still going this player's dog runs on by itself,
   // for the others' sake, and the race no longer counts for this player; once it is over, the whole room goes back
   backToLobby = () => {
+    if (!this.guest) for (const guest of this.state.local?.guests ?? []) guest.backToLobby();          // (the others at this screen come too)
     this.socket?.emit('toLobby', (response) => {
       if (!response?.success || this.state.screen !== 'race') return;       // (the whole room went back: returnedToLobby did it)
       this.#resetRaceClock();

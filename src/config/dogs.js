@@ -31,6 +31,8 @@ const BOARD_SKID = {
   bend: { thigh: -0.22, shin: 0.4, metatarsus: -0.22, upperarm: 0.26, forearm: -0.38, pastern: 0.12 },
   life: SKID_LIFE
 };
+// Any dog with something to ride from the Shop (src/cosmetics/rides.js) stands on it as Ralph does on his board
+export const RIDE_SKID = { ...BOARD_SKID, board: {} };
 // Nacho hops into a hard-shell taco (src/game/dogs/taco.js) and slides round in it (Tom, 2026-11-27: "do the mexican dog
 // drifting style on a taco").  His legs as Ralph's on his board; the looks only: his drift is what it was
 const TACO_SKID = { ...BOARD_SKID, board: { kind: 'taco', size: 0.55, longer: 0.34 } };

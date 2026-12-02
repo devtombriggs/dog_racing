@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MAPS, MAP_IDS, lapsFor } from '../../shared/maps.js';
 import { GRAND_PRIX, GRAND_PRIX_POINTS } from '../../shared/grandPrix.js';
 import { playerColor } from '../config/dogs.js';
-import { BotSettings } from './BotSettings.jsx';
+import { BotSettings, RaceOptions } from './BotSettings.jsx';
 import { fullscreen } from '../fullscreen.js';
 import { Paw } from './Paw.jsx';
 import { arrowKeys, tileHandlers } from './tileGrid.js';
@@ -153,6 +153,7 @@ export function MapScreen({ session, state }) {
         {(!voting || host) && <button className="zr-btn zr-btn--small" disabled={!connected} onClick={session.backToDogs}>← Back to Dogs</button>}
         {/* (the vote is too late to change them: they are settled in the lobby) */}
         <BotSettings session={session} room={room} canChange={!voting && connected && room?.hostId === socketId} />
+        <RaceOptions session={session} room={room} canChange={!voting && connected && room?.hostId === socketId} />
         <p>
           {!connected ? 'Disconnected. Reconnecting to the server…'
             : !voting ? 'Pick where to race'

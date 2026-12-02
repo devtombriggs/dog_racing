@@ -158,6 +158,11 @@ export class GameAudio {
     } catch { /* no audio support */ }
   }
 
+  // The music's speed: 1 as recorded, faster for the final lap (it keeps its pitch)
+  setMusicRate(rate) {
+    try { if (this.#race.music) { this.#race.music.preservesPitch = true; this.#race.music.playbackRate = rate; } } catch { /* no audio support */ }
+  }
+
   // kind: 'countdown' | 'music'
   playRace(kind) {
     const audio = this.#race[kind];

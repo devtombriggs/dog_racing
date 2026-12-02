@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SHAPES } from '../../cosmetics/trails.js';
 
 // What a skid throws up: the dust it kicks out, blue sparks at the dog's back paws once the skid is worth
 // a boost (the only colour: Tom, 2026-11-23), a burst of both when it lets go into that boost, and a blue
@@ -11,9 +12,10 @@ const SUPER_COLOUR = 0x8fd8ff;                          // (the super boost's tr
 
 // Round dots that fly, fall and fade, each with its own colour, size and opacity.
 // glow: drawn as light (sparks); otherwise as kicked-up dirt.  grow: how much bigger a dot is at the end of its life
-export function dotMaterial({ size, glow, grow, opacity }) {
+// map: a picture of one dot (a star, a heart...: white, on nothing), in place of the round one
+export function dotMaterial({ size, glow, grow, opacity, map = null }) {
   return new THREE.ShaderMaterial({
-    uniforms: { uSize: { value: size }, uScale: { value: 400 }, uGrow: { value: grow }, uOpacity: { value: opacity }, uSoft: { value: glow ? 0.12 : 0.0 } },
+    uniforms: { uSize: { value: size }, uScale: { value: 400 }, uGrow: { value: grow }, uOpacity: { value: opacity }, uSoft: { value: glow ? 0.12 : 0.0 }, uMap: { value: map }, uShaped: { value: map ? 1 : 0 } },
     vertexShader: `
       attribute vec3 color; attribute float aLeft;
       uniform float uSize, uScale, uGrow;
@@ -25,11 +27,11 @@ export function dotMaterial({ size, glow, grow, opacity }) {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
-      uniform float uOpacity, uSoft;
+      uniform float uOpacity, uSoft, uShaped; uniform sampler2D uMap;
       varying vec3 vColor; varying float vLeft;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
-        float a = smoothstep(1.0, uSoft, d) * uOpacity * vLeft;
+        float a = (uShaped > 0.5 ? texture2D(uMap, gl_PointCoord).a * min(1.0, vLeft * 3.0) : smoothstep(1.0, uSoft, d) * vLeft) * uOpacity;
         if (a < 0.004) discard;
         gl_FragColor = vec4(vColor, a);
         #include <colorspace_fragment>
@@ -83,8 +85,20 @@ export function pool(scene, count, material, { gravity, drag }) {
   };
 }
 
-export function createDriftEffects(scene) {
-  const sparks = pool(scene, SPARKS, dotMaterial({ size: 0.26, glow: true, grow: -0.5, opacity: 1 }), { gravity: 9, drag: 1.2 });
+// One spark's picture for a shaped trail (cosmetics/trails.js SHAPES)
+function shapeTexture(shape) {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff';
+  SHAPES[shape](ctx, 64);
+  const texture = new THREE.CanvasTexture(canvas); texture.flipY = false;
+  return texture;
+}
+
+// style: the look of the sparks and the trail from the Shop (cosmetics/trails.js TRAILS), or nothing for the plain blue
+export function createDriftEffects(scene, style = null) {
+  const map = style?.shape && SHAPES[style.shape] ? shapeTexture(style.shape) : null;
+  const tint = hex => (style?.colours ? style.colours[Math.floor(Math.random() * style.colours.length)] : hex);
+  const sparks = pool(scene, SPARKS, dotMaterial({ size: 0.26 * (style?.size ?? 1), glow: true, grow: map ? 0.2 : -0.5, opacity: 1, map }), { gravity: style?.rise ? -3 : map ? 4 : 9, drag: 1.2 });
   const dust = pool(scene, DUST, dotMaterial({ size: 0.55, glow: false, grow: 2.2, opacity: 0.4 }), { gravity: -0.5, drag: 2.5 });
   const at = new THREE.Vector3(), speed = new THREE.Vector3();
   let owedSparks = 0, owedDust = 0, owedTrail = 0;
@@ -102,14 +116,14 @@ export function createDriftEffects(scene) {
     // Every frame of a skid.  tier: 0 (dust only) or 1 (blue: the boost is ready).  pace: the dog's speed (m/s)
     skid(delta, { group, side, size, tier, pace }) {
       const yaw = group.rotation.y, lx = Math.cos(yaw), lz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
-      owedSparks = tier === 0 ? 0 : owedSparks + delta * 120;
+      owedSparks = tier === 0 ? 0 : owedSparks + delta * (map ? 45 : 120);
       owedDust += delta * 22;
       for (; owedSparks >= 1; owedSparks--) {
         paws(group, side, size, Math.random() < 0.5 ? -1 : 1);
         // thrown out to the outside of the corner and back, the way the paws are scrabbling
         const out = -side * (1.5 + Math.random() * 2.5), behind = -(0.5 + Math.random() * 1.5);
         speed.set(lx * out + fx * behind + rnd(0.6), 1.2 + Math.random() * 2.2 + tier * 0.5, lz * out + fz * behind + rnd(0.6));
-        sparks.emit(at, speed, 0.25 + Math.random() * 0.3, DRIFT_COLOURS[tier]);
+        sparks.emit(at, speed, (0.25 + Math.random() * 0.3) * (map ? 1.6 : 1), tint(DRIFT_COLOURS[tier]));
       }
       for (; owedDust >= 1; owedDust--) {
         paws(group, side, size, rnd(1));
@@ -123,7 +137,7 @@ export function createDriftEffects(scene) {
         const angle = Math.random() * Math.PI * 2, push = 3 + Math.random() * 4;
         at.set(group.position.x, group.position.y + 0.1, group.position.z);
         speed.set(Math.cos(angle) * push, 1.5 + Math.random() * 3, Math.sin(angle) * push);
-        sparks.emit(at, speed, 0.3 + Math.random() * 0.35, big && i % 3 === 0 ? SUPER_COLOUR : DRIFT_COLOURS[tier]);
+        sparks.emit(at, speed, (0.3 + Math.random() * 0.35) * (map ? 1.6 : 1), tint(big && i % 3 === 0 ? SUPER_COLOUR : DRIFT_COLOURS[tier]));
       }
       for (let i = 0; i < 10; i++) {
         at.set(group.position.x + rnd(0.3 * size), group.position.y + 0.1, group.position.z + rnd(0.3 * size));
@@ -133,16 +147,16 @@ export function createDriftEffects(scene) {
     },
     // Every frame of the boost: blue sparks streaming off behind the dog.  share: how much of the boost is left (0 to 1)
     trail(delta, { group, size, big = false, share = 1 }) {
-      owedTrail += delta * (big ? 90 : 60) * share;
+      owedTrail += delta * (big ? 90 : 60) * share * (map ? 0.45 : 1);
       const yaw = group.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
       for (; owedTrail >= 1; owedTrail--) {
         const back = -(0.15 + Math.random() * 0.3) * size;
         at.set(group.position.x + fx * back + rnd(0.15 * size), group.position.y + (0.05 + Math.random() * 0.35) * size, group.position.z + fz * back + rnd(0.15 * size));
         speed.set(-fx * 2 + rnd(0.7), 0.4 + Math.random() * 1.2, -fz * 2 + rnd(0.7));
-        sparks.emit(at, speed, 0.25 + Math.random() * 0.25, big && Math.random() < 0.4 ? SUPER_COLOUR : DRIFT_COLOURS[1]);
+        sparks.emit(at, speed, (0.25 + Math.random() * 0.25) * (map ? 2 : 1), tint(big && Math.random() < 0.4 ? SUPER_COLOUR : DRIFT_COLOURS[1]));
       }
     },
     update(delta) { sparks.update(delta); dust.update(delta); },
-    dispose() { sparks.dispose(); dust.dispose(); },
+    dispose() { sparks.dispose(); dust.dispose(); map?.dispose(); },
   };
 }

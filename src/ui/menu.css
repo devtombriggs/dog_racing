@@ -906,3 +906,74 @@ html[data-pad] .zr-btn:focus, html[data-pad] .zr-iconbtn:focus { transform: scal
 .zr-host__password input:focus { outline: none; border-color: var(--zr-yellow); }
 .zr-host__password small { color: #c4d3f5; font-weight: 400; }
 .zr-host__buttons { display: flex; justify-content: center; gap: 12px; margin-top: 6px; }
+
+/* ---------- the Shop's shelves and the Garage's places, one at a time; rarities; trying things on (2026-12-02) */
+.zr-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.zr-pill {
+  display: inline-flex; align-items: center; height: 36px; gap: 6px; padding: 7px 14px; border: 3px solid #ffffff44; border-radius: 999px;
+  background: #ffffff14; color: #fff; font: 400 17px/1 var(--zr-display); letter-spacing: 0.04em; cursor: pointer;
+}
+.zr-pill small { color: #c4d3f5; font: 700 11px/1 var(--zr-text); letter-spacing: 0; }
+.zr-pill:hover { border-color: #fff; }
+.zr-pill:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+.zr-pill--on { border-color: var(--zr-yellow); background: var(--zr-yellow); color: var(--zr-navy); }
+.zr-pill--on small { color: #3a2a00; }
+.zr-pill--worn:not(.zr-pill--on) { border-color: var(--zr-green); }
+.zr-pills--small { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.zr-pills--small .zr-pill { height: 30px; padding: 0 6px; font-size: 13px; border-width: 2px; justify-content: center; align-items: center; white-space: nowrap; }
+.zr-shelf__note { margin: 0 0 10px !important; color: #c4d3f5 !important; font-size: 13px; }
+.zr-shelf__items { grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); }
+.zr-shelf__items--wide { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.zr-item__art img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 3px #0005); }
+.zr-item__art--dog { object-fit: cover; }
+.zr-item__wait { width: 34%; height: 34%; border-radius: 50%; border: 3px solid #ffffff33; border-top-color: #fff; animation: zr-wait 0.8s linear infinite; }
+@keyframes zr-wait { to { transform: rotate(360deg); } }
+.zr-item .zr-item__art { width: 112px; height: 112px; }
+.zr-item__art--common { background: radial-gradient(circle at 50% 40%, #5f77b8, #2c3f7a); }
+.zr-item__art--rare { background: radial-gradient(circle at 50% 40%, #4da3ff, #1c4fae); }
+.zr-item__art--epic { background: radial-gradient(circle at 50% 40%, #c77dff, #5a2a9c); }
+.zr-item__art--legendary { background: radial-gradient(circle at 50% 40%, #ffd76a, #b86a00); box-shadow: 0 0 14px #ffc53188; }
+.zr-item--rare { border-color: #4da3ff; }
+.zr-item--epic { border-color: #c77dff; }
+.zr-item--legendary { border-color: #ffc531; box-shadow: 0 0 16px #ffc53155; }
+.zr-item--owned { border-color: var(--zr-green); }
+.zr-rarity { font: 800 10px/1 var(--zr-text); letter-spacing: 0.12em; text-transform: uppercase; color: #c4d3f5; }
+.zr-rarity--rare { color: #7dbdff; }
+.zr-rarity--epic { color: #dba6ff; }
+.zr-rarity--legendary { color: #ffd76a; }
+.zr-wear > span:nth-child(2) { display: flex; flex-direction: column; gap: 3px; }
+.zr-wear--shop { opacity: 0.9; }
+.zr-wear--trying { opacity: 1; border-style: solid; border-color: var(--zr-yellow); background: #ffd22e2b; }
+.zr-garage__try {
+  position: absolute; left: 10px; right: 10px; top: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px;
+  padding: 8px 12px; border: 2px solid var(--zr-yellow); border-radius: 14px; background: #14224fdd; color: #fff; font: 700 14px/1.2 var(--zr-text);
+}
+.zr-garage__try .zr-btn { margin: 0; padding: 0.4em 0.9em; display: inline-flex; align-items: center; gap: 0.4em; }
+.zr-garage__try small { color: #c4d3f5; }
+@media (max-height: 560px) {
+  .zr-item .zr-item__art { width: 72px; height: 72px; }
+  .zr-pill { padding: 5px 10px; font-size: 14px; }
+  .zr-pills { margin-bottom: 6px; }
+}
+
+/* ---------- the Shop's model dog: whatever is clicked is tried on (2026-12-02) */
+.zr-shop__split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 30%) minmax(0, 1fr); gap: 14px; }
+.zr-shop__stage { position: relative; min-height: 220px; border-radius: 18px; background: radial-gradient(circle at 50% 38%, #6fb6ff, #2a5cc0 62%, #1d3578); overflow: hidden; }
+.zr-shop__stage p { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0 !important; text-align: center; color: #fff !important; font: 400 16px/1.15 var(--zr-display); letter-spacing: 0.03em; text-shadow: 0 2px 0 #14224f; pointer-events: none; }
+.zr-shop__stage .zr-link { position: absolute; top: 8px; right: 10px; }
+.zr-item__try { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 22px; }
+.zr-item__try:hover .zr-item__art { outline: 3px solid #fff; }
+.zr-item__try:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.zr-item--trying { border-color: var(--zr-yellow) !important; box-shadow: 0 0 0 2px var(--zr-yellow); }
+@media (max-width: 720px) { .zr-shop__split { grid-template-columns: 1fr; grid-template-rows: 200px minmax(0, 1fr); } }
+
+.zr-item__art .zr-item__fur { width: 100%; height: 100%; object-fit: none; object-position: 62% 40%; border-radius: inherit; filter: none; }
+
+/* ---------- other players at this screen (split screen): how to join, who has, and their highlights on the dogs (2026-12-02) */
+.zr-couch { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; margin: 8px 0 0 !important; color: #fff !important; font: 700 15px/1.3 var(--zr-text); text-align: center; }
+.zr-couch__join { padding: 6px 16px; border: 2px solid var(--zr-yellow); border-radius: 999px; background: #14224fee; box-shadow: 0 3px 0 #0003; }
+.zr-couch kbd { display: inline-block; min-width: 1.6em; padding: 1px 7px; border-radius: 7px; border: 2px solid #fff; background: #14224f; color: #ffd22e; font: 400 14px/1.3 var(--zr-display); text-align: center; }
+.zr-couch__who { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: #14224fee; border: 2px solid #ffffff66; }
+.zr-couch__who .zr-link { color: #ffb4b4; text-decoration: none; font-weight: 800; }
+.zr-tile__tags--here { top: auto; bottom: 22%; }
+.zr-tile__tags--here span { font-size: 13px; padding: 2px 8px; box-shadow: 0 0 0 2px #fff; }

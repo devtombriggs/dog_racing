@@ -26,6 +26,9 @@ export const padInUse = () => typeof document !== 'undefined' && root().dataset.
 // Only this controller may use the menus (split screen: the player whose turn it is).  null: any.  -1: none.
 let only = null;
 export function restrictMenuPad(index) { only = index; }
+// The controller that last worked the menus (its number), or null if none has
+let last = null;
+export const lastMenuPad = () => last;
 
 function scope() {
   const over = document.querySelector('.zr-sheet') ?? document.querySelector('.pause-menu');
@@ -127,7 +130,7 @@ export function startMenuPad() {
       if (!any) continue;
       if (pressed(START) && document.querySelector('.race-screen')) { window.dispatchEvent(new Event('zr-menu')); continue; }
       if (!within) continue;                                  // the race itself: the controller is for driving
-      root().dataset.pad = '';
+      root().dataset.pad = ''; last = pad.index;
       act(within, pressed, go);
     }
     // a new screen, or a pop-up opening or closing: the highlight goes to its first thing

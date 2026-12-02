@@ -2,7 +2,7 @@
 export function CountdownOverlay({ racePhase }) {
   if (!(racePhase)) return null;
 
-  const kind = racePhase === 'Loading...' ? 'loading' : racePhase === 'GO!' ? 'go' : racePhase === 'FINISHED!' ? 'finished' : 'count';
+  const kind = racePhase === 'Loading...' ? 'loading' : racePhase === 'GO!' ? 'go' : racePhase === 'FINISHED!' ? 'finished' : racePhase === 'FINAL LAP!' ? 'final' : 'count';
   return (
     <div className="race-countdown">
       {/* (key: each number pops in afresh) */}

@@ -22,6 +22,7 @@ export class ChaseCamera {
     // how many times further back than usual (and higher): Nacho, grown to a giant, has to fit in the picture.  Set `reach`;
     // the camera eases to it
     this.reach = 1; this.reached = 1;
+    this.rear = false;       // looking behind: the camera is in front of the dog, looking back past it
 
     this.snap();
     camera.lookAt(target.position.x, target.position.y + this.lookHeight, target.position.z);
@@ -29,7 +30,9 @@ export class ChaseCamera {
 
   #place() {
     this.turn.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.heading());
-    return this.target.position.clone().add(this.offset.clone().multiplyScalar(this.reached).applyQuaternion(this.turn));
+    const offset = this.offset.clone().multiplyScalar(this.reached);
+    if (this.rear) offset.z = -offset.z;
+    return this.target.position.clone().add(offset.applyQuaternion(this.turn));
   }
 
   // Another dog to sit behind (watching the rest of the race once home: Race.js), or the player's own again
@@ -58,7 +61,8 @@ export class ChaseCamera {
   }
 
   // rigid: stay locked behind the dog (while it is fired through the air) instead of easing after it
-  update(delta, rigid) {
+  update(delta, rigid, rear = false) {
+    if (rear !== this.rear) { this.rear = rear; this.snap(); }
     this.reached += (this.reach - this.reached) * (1 - Math.exp(-5 * delta));
     const place = this.#place();
     this.confine?.(place, this.target.position);

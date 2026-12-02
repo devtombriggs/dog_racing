@@ -331,8 +331,11 @@ test('a signed-in player\'s race goes on the leaderboards with its best lap; a g
     assert.deepEqual(boards.mostRaces.map(row => row.username), ['Racer']);
     assert.equal(db.playerStats(user.id).wins, 1);
     // ...and it paid: a win, between two people, in full (shared/shop.js).  The guest is paid nothing
-    assert.deepEqual(latest(room.code, 'coinsEarned'), { [host.id]: { coins: 100, total: 100, why: 'race', place: 1 } });
-    assert.equal(db.wallet(user.id).coins, 100);
+    // (2026-12-02: and what it picked up off the road on the way: shared/trackCoins.js, at most 30 a race)
+    const paid = latest(room.code, 'coinsEarned')[host.id];
+    assert.ok(paid.coins >= 100 && paid.coins <= 130 && paid.total === paid.coins && paid.why === 'race' && paid.place === 1);
+    assert.deepEqual(Object.keys(latest(room.code, 'coinsEarned')), [host.id]);
+    assert.equal(db.wallet(user.id).coins, paid.coins);
     // signed out again: back to a guest's name
     assert.equal(host.call('account', { ticket: null }).user, null);
     host.call('leaveGame');

@@ -11,15 +11,19 @@ import { createGoldenBones } from '../pickups/goldenBones.js';
 import { createItems } from '../pickups/items.js';
 import { createFireworks } from '../pickups/firework.js';
 import { createShields } from '../pickups/collar.js';
+import { createTrackCoins } from '../pickups/trackCoins.js';
+import { createGhost } from './ghost.js';
 import { createSpecials } from '../abilities/specials.js';
 import { createQuake } from '../abilities/quake.js';
 import { createFrogs, createPuffs } from '../abilities/shopDogs.js';
 import { createMinimap } from '../minimap.js';
 import { formatTime } from '../utils/format.js';
+import { startVerdict } from '../../shared/kartFeel.js';
+import { sfx } from '../audio/sfx.js';
 import { RaceScene } from './RaceScene.js';
 import { TrackWorld } from './TrackWorld.js';
 import { ChaseCamera, confineToWalls } from './ChaseCamera.js';
-import { wear } from '../cosmetics/cosmetics.js';
+import { wear, tickCosmetics } from '../cosmetics/cosmetics.js';
 import { phoneView, phoneZoom } from '../touch.js';
 import { PlayerInput } from './PlayerInput.js';
 import { RescueWatch } from './RescueWatch.js';
@@ -126,6 +130,8 @@ export class Race {
     this.world.load(this.loader).then(() => {
       if (this.#disposed) return;
       this.local.standOnGround();
+      // Coins on the road (shared/trackCoins.js): the server says when one is taken
+      this.trackCoins = createTrackCoins({ scene, mapId });
       this.#trackLoaded = true;
       this.#notifyLoaded();
     }).catch(error => this.#loadFailed(MAPS[mapId].name, error));
@@ -143,6 +149,10 @@ export class Race {
       onError: error => this.#loadFailed('dog model', error)
     });
 
+    // A time trial (alone, no computer dogs): this player's best run on the map runs beside them (ghost.js)
+    this.ghost = room.singlePlayer && !room.local && room.players.length === 1 && !resume ? createGhost({ race: this }) : null;
+    if (this.ghost) session.set({ ghostBest: this.ghost.best, ghostBeaten: false });
+
     // Spawn players already in the race
     room.players.forEach(player => this.#spawnRemote(player));
 
@@ -159,8 +169,14 @@ export class Race {
       accessible: () => session.state.accessibilityMode && !session.device,
       device: session.device,
       onJump: () => this.local.tryJump(),
-      onUseItem: () => { if (this.myItem) socket.emit('useItem'); }
+      onUseItem: () => { if (this.myItem) socket.emit('useItem'); },
+      onGuard: (on) => { if (this.myItem === 'ball' || this.myItem === 'toy' || !on) socket.emit('guardItem', { on }); }
     });
+
+    // Mirror mode (shared/raceRules.js): the race is the same; this player's picture and course map are flipped, and
+    // their steering with them, so every bend goes the other way
+    this.mirror = Boolean(room.rules?.mirror);
+    if (this.mirror) { renderer.domElement.style.transform = 'scaleX(-1)'; if (minimapCanvas) minimapCanvas.style.transform = 'scaleX(-1)'; this.input.mirror = true; }
 
     this.chaseCamera = new ChaseCamera(this.stage.camera, this.local.group, this.local.config, () => this.local.travelYaw, phoneView(), confineToWalls(PROCEDURAL_TRACKS[mapId]));
 
@@ -347,6 +363,12 @@ export class Race {
 
       treatBoxChanged: ({ id, visible }) => treatBoxes.setVisible(id, visible),
 
+      trackCoinTaken: ({ index, playerId, held, backMs }) => {
+        this.trackCoins?.take(index, backMs);
+        if (mine(playerId)) { session.set({ raceCoins: held }); sfx.play('coin'); }
+      },
+      trackCoinsLost: ({ playerId, held }) => { if (mine(playerId)) session.set({ raceCoins: held }); },
+
       // A golden bone on the road went: pop it here too.  If it was us and our game had not already
       // counted it (the server saw it first), boost now.
       goldenBoneTaken: ({ index, playerId }) => {
@@ -367,7 +389,7 @@ export class Race {
       // as: whose special it is, where it is not the dog's own (Merlin's: it shows that dog's picture)
       itemChanged: ({ playerId, item, as = null }) => {
         items.setHeld(playerId, item, as);
-        if (mine(playerId)) { this.myItem = item; session.set({ heldItem: item, heldItemAs: as }); }
+        if (mine(playerId)) { if (item && !this.myItem) sfx.play('item'); this.myItem = item; session.set({ heldItem: item, heldItemAs: as }); }
       },
 
       itemUsed: ({ playerId, item }) => {
@@ -376,6 +398,9 @@ export class Race {
         goldenBones.startBoost();
         local.boneKick();
       },
+
+      // a ball or a chew toy held behind its dog (the item button is down), where it takes a ball or a frisbee for it
+      itemGuard: ({ playerId, on }) => items.setGuard(playerId, on),
 
       hazardPlaced: (data) => items.placeHazard(data),
       hazardRemoved: (data) => items.removeHazard(data.id, !!data.hitBy),
@@ -486,7 +511,7 @@ export class Race {
     // (clockwise from straight up the screen: the camera's forward is up, its right is right)
     const ahead = INCOMING_LOOK.x * nearest.dx + INCOMING_LOOK.z * nearest.dz;
     const right = -INCOMING_LOOK.z * nearest.dx + INCOMING_LOOK.x * nearest.dz;
-    this.hud.setIncoming({ icon: nearest.icon, label: nearest.label, angle: Math.atan2(right, ahead) });
+    this.hud.setIncoming({ icon: nearest.icon, label: nearest.label, angle: Math.atan2(right, ahead) * (this.mirror ? -1 : 1) });
   }
 
   #frame = () => {
@@ -514,13 +539,14 @@ export class Race {
       session.raceStart !== null ? (performance.now() - session.raceStart) / 1000 : 0,
       () => [player.position, ...visibleRemotes().map(remote => remote.position)]);
     this.treatBoxes.update(seconds);
+    this.trackCoins?.update(delta);
     this.minimap.draw([
       { x: player.position.x, z: player.position.z, rotation: player.rotation.y, color: local.config.accent, me: true },
       ...visibleRemotes().map(remote => ({ x: remote.position.x, z: remote.position.z, color: remote.config.accent }))
     ]);
     const itemAnchors = new Map([[this.myId, local.bones.head ?? player]]);
     remotes.forEach((remote, id) => itemAnchors.set(id, remote.bones.head ?? remote.group));
-    this.items.update(delta, itemAnchors, world.ballGround, world.proceduralTrack);
+    this.items.update(delta, itemAnchors, world.ballGround, world.proceduralTrack, id => (id === this.myId ? local.group : remotes.get(id)?.group ?? null));
     this.fireworks.update(delta);
     this.#warnIncoming(player.position);
     this.kelp.update(delta);
@@ -578,6 +604,10 @@ export class Race {
         return;
       }
     } else {
+      // GO: what the start gives (Go held from after the "2": a boost; from before it: a stall)
+      if (!this.#wasRacing && !this.resume && session.raceStart !== null && performance.now() - session.raceStart < 500) {
+        local.startBoost(startVerdict({ pressedAt: this.input.takeStart(), twoAt: session.countdownTwoAt }));
+      }
       this.#wasRacing = true;
 
       // (a phone: the same view through a longer lens, so the dogs are bigger)
@@ -609,6 +639,11 @@ export class Race {
       });
     });
 
+    if (this.ghost && session.raceStart !== null) {
+      if (canMove) this.ghost.update(delta, (performance.now() - session.raceStart) / 1000);
+      else if (session.raceFinished && session.state.finishTime && this.ghost.finish(session.state.finishTime)) session.set({ ghostBeaten: true });
+    }
+
     // Special abilities: their clips, effects and timing, for every dog (after the dogs have moved)
     specials.update(delta);
     // Jazz's stomp and what it does (after the dogs have been posed for this frame: it poses her itself)
@@ -631,8 +666,12 @@ export class Race {
       avatar.duo.update(delta, { speed, sprintSpeed: local.sprintSpeed, action: avatar.currentAction, spread, stack });
     }
 
+    // what the dogs wear that moves: propellers, capes, wings, balloons
+    tickCosmetics(local, delta, local.currentSpeed);
+    remotes.forEach(remote => tickCosmetics(remote, delta, remote.speed));
+
     this.chaseCamera.reach = specials.physics(watched?.id ?? local.id)?.giant ? 1.6 : 1;         // (Nacho's Gigante Mode: back far enough to see all of him)
-    this.chaseCamera.update(delta, watched ? false : Boolean(local.launchFlight));
+    this.chaseCamera.update(delta, watched ? false : Boolean(local.launchFlight), !watched && canMove && this.input.lookBack);
     this.quake.shake(this.stage.camera);
     this.stage.render();
   };
@@ -650,6 +689,8 @@ export class Race {
     this.world.dispose();
     this.burrowOverlay.remove();
     this.treatBoxes.dispose();
+    this.trackCoins?.dispose();
+    this.ghost?.dispose();
     this.items.dispose();
     this.fireworks.dispose();
     this.shields.dispose();
@@ -663,6 +704,8 @@ export class Race {
     this.minimap.dispose();
     this.goldenBones.dispose();
     this.local.skid.dispose();
+    this.local.wind.dispose();
+    sfx.wind(0);
     for (const remote of this.remotes.values()) remote.skid.dispose();
     this.input.dispose();
     this.#timer.disconnect();

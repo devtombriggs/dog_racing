@@ -20,7 +20,9 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { openDb, AccountError } from './db.js';
 import { createAccounts, sessionTokenOf } from './accounts.js';
-import { coinsForRace, coinsForGrandPrix, dogUnlocked, cosmeticsFor, LOCKED_DOGS, SHOP_ITEM } from '../shared/shop.js';
+import { DEFAULT_RULES, changeRules } from '../shared/raceRules.js';
+import { TRACK_COINS, coinSpots } from '../shared/trackCoins.js';
+import { coinsForRace, coinsForGrandPrix, dogUnlocked, cosmeticsFor, fitsDog, LOCKED_DOGS, SHOP_ITEM, SHOP_ITEMS } from '../shared/shop.js';
 
 const PORT = Number(env.PORT || 3001);
 
@@ -347,6 +349,23 @@ function collectTreatBoxes(room, player, previousPosition) {
 
 // Golden Bones on the road: first dog through gets the boost, and the bone is gone for everyone
 // until it comes back.  (The dog's own game boosts it straight away; this keeps the others in step.)
+// Coins on the road (shared/trackCoins.js): a player's dog that runs through one takes it; it is back a while later.
+// The computer's dogs (and a dog running itself for a player who is away) leave them.
+const couchKeys = new WeakMap();          // player -> the key another player at their screen joins with (the `couchKey` message)
+
+function collectTrackCoins(room, player, previousPosition) {
+  if (player.bot || player.away || flying(player)) return;
+  const now = Date.now(), taken = (room.coinsTaken ??= new Map());
+  coinSpots(room.mapId).forEach((spot, index) => {
+    if ((taken.get(index) ?? 0) > now) return;
+    if (Math.abs(player.position[1] - spot.y) > 3.5 || distanceToSegment([spot.x, 0, spot.z], previousPosition, player.position) > TRACK_COINS.radius) return;
+    taken.set(index, now + TRACK_COINS.respawnMs);
+    player.coinsHeld = Math.min(TRACK_COINS.most, (player.coinsHeld ?? 0) + 1);
+    player.coinsWon = (player.coinsWon ?? 0) + 1;
+    io.to(room.code).emit('trackCoinTaken', { index, playerId: player.id, held: player.coinsHeld, backMs: TRACK_COINS.respawnMs });
+  });
+}
+
 function collectGoldenBones(room, player, previousPosition) {
   if (flying(player)) return;            // (Ralph in his Rocket Paws flies through them: Tom, 2026-11-21)
   (GOLDEN_BONE_SPOTS[room.mapId] ?? []).forEach((spot, index) => {
@@ -418,6 +437,7 @@ function resetItems(room) {
 function useItem(room, player) {
   const item = player.item;
   player.item = null;
+  player.guarding = false;
   io.to(room.code).emit('itemChanged', { playerId: player.id, item: null });
   const forward = forwardOf(player.rotation);
   const [x, y, z] = player.position;
@@ -849,7 +869,7 @@ function tickFrisbees(room) {
     if (victim) {
       room.frisbees.delete(f.id);
       io.to(room.code).emit('frisbeeHit', { id: f.id, playerId: victim.id, position: f.position });
-      hitPlayer(room, victim, f.owner, 'frisbee');
+      if (!guardedBy(room, victim)) hitPlayer(room, victim, f.owner, 'frisbee');
       continue;
     }
     moved.push({ id: f.id, position: f.position, yaw: f.yaw });
@@ -969,6 +989,18 @@ function stopFireworks(room) {
 // Knock a dog over.  A dog wearing the golden collar is not knocked over by anything except another
 // dog's special: the hit is turned away (and whatever was thrown is still used up).  Returns whether
 // the dog went down.
+// Held behind (2026-12-02, as kart racers have it): a tennis ball or a chew toy held behind the dog (the item button kept down)
+// takes a tennis ball or a red frisbee for it.  The held thing is gone; the dog is not knocked over.  Nothing else is stopped
+// this way: not a firework, a chew toy run into, or a special.
+function guardedBy(room, player) {
+  if (!player.guarding || !GUARDS.includes(player.item)) return false;
+  player.item = null; player.guarding = false;
+  io.to(room.code).emit('itemChanged', { playerId: player.id, item: null });
+  io.to(room.code).emit('hitBlocked', { playerId: player.id, guard: true });
+  return true;
+}
+const GUARDS = ['ball', 'toy'];
+
 function hitPlayer(room, player, by, item) {
   const now = Date.now();
   // nothing knocks a dog out of its special, and the golden collar turns away everything but a special
@@ -983,6 +1015,8 @@ function hitPlayer(room, player, by, item) {
   endSpecial(room, player, 'hit');                               // knocked over: whatever special it was using is lost
   const stunMs = item === SPECIAL_ITEM ? SPECIAL_HIT.stunMs : item === 'toy' ? HIT.toyStunMs : item === 'firework' ? HIT.fireworkStunMs : HIT.ballStunMs;
   io.to(room.code).emit('playerHit', { playerId: player.id, by, item, stunMs });
+  // (knocked over, it drops some of the coins it is carrying: shared/trackCoins.js)
+  if (player.coinsHeld > 0) { player.coinsHeld = Math.max(0, player.coinsHeld - TRACK_COINS.lostOnHit); io.to(room.code).emit('trackCoinsLost', { playerId: player.id, held: player.coinsHeld }); }
   botDrivers.get(player)?.hit(stunMs);
   return true;
 }
@@ -1009,7 +1043,7 @@ function checkItemHits(room, player, previousPosition) {
       && distanceToSegment(player.position, from, to) <= BALL.radius) {
       room.balls.delete(ball.id);
       io.to(room.code).emit('ballHit', { id: ball.id, playerId: player.id, position: to });
-      hitPlayer(room, player, ball.owner, 'ball');
+      if (!guardedBy(room, player)) hitPlayer(room, player, ball.owner, 'ball');
     }
   }
   // A chew toy is gone once any dog runs into it; a dog still recovering from a hit is not
@@ -1091,13 +1125,14 @@ function recordRace(room) {
     userId: player.userId, mapId: room.mapId, dog: player.dog, place: places.get(player.id), racers: room.players.size,
     finished: player.finished, raceSeconds: player.finishTime, bestLap: player.bestLap,
     grandPrix: room.grandPrix?.id ?? null, singlePlayer: room.singlePlayer, humans: room.raceHumans ?? 1,
+    picked: Math.min(TRACK_COINS.payMost, player.coinsWon ?? 0),          // coins it picked up off the road
   }));
   if (!results.length) return;
-  try { db.recordRace(results); } catch (error) { console.error('Could not record the race:', error); }
+  try { db.recordRace(results.map(({ picked, ...result }) => { void picked; return result; })); } catch (error) { console.error('Could not record the race:', error); }
   // ...and the coins it pays each of them (shared/shop.js): by place, less against easier computer dogs
   payCoins(room, results.map(result => ({ userId: result.userId, why: 'race', place: result.place,
     // (racers: as many as it started with, if someone has left since: the winner of a race between two is still a winner)
-    coins: coinsForRace({ place: result.place, finished: result.finished, racers: Math.max(result.racers, result.humans), humans: result.humans, botLevel: room.bots?.level ?? 'hard' }) })));
+    coins: result.picked + coinsForRace({ place: result.place, finished: result.finished, racers: Math.max(result.racers, result.humans), humans: result.humans, botLevel: room.bots?.level ?? 'hard' }) })));
 }
 
 // Pays signed-in players and tells the room: { playerId: { coins (just won), total (now held), why, place } }
@@ -1343,6 +1378,7 @@ function getRoomData(room) {
     votes: Object.fromEntries(room.votes ?? []),
     voteMsLeft: room.status === 'voting' ? Math.max(0, room.voteEndsAt - Date.now()) : null,
     // a password is needed to join (the password itself is never sent); and who is banned, for the host to let back in
+    rules: { ...DEFAULT_RULES, mirror: Boolean(room.rules?.mirror) },          // the race's options (shared/raceRules.js)
     locked: Boolean(room.password),
     banned: (room.banned ?? []).map(ban => ({ id: ban.id, name: ban.name })),
     // how long the race has been going (sent as a duration, as above), for the lobby's clock; null before GO
@@ -1659,7 +1695,8 @@ function beginCountdown(room) {
       broadcastStandings(room);
       startBots(room);
       clearInterval(room.stallTimer);
-      for (const player of room.players.values()) player.comeback = 0;
+      for (const player of room.players.values()) { player.comeback = 0; player.coinsHeld = 0; player.coinsWon = 0; }
+      room.coinsTaken = new Map();
       room.stallTimer = setInterval(() => { chargeComebacks(room, 1); watchForStalls(room); }, 1000);
       room.stallTimer.unref?.();
       if (ALWAYS_SPECIAL || FORCE_ITEM) for (const player of room.players.values()) grantItem(room, player);
@@ -1919,6 +1956,7 @@ function applyMove(room, player, data) {
   if (onRoad) {
     collectTreatBoxes(room, player, previousPosition);
     collectGoldenBones(room, player, previousPosition);
+    collectTrackCoins(room, player, previousPosition);
     if (VALID_ANIMATIONS.includes(data.animation)) player.animation = data.animation;
     checkRaceProgress(room, player, previousPosition);
   }
@@ -1977,6 +2015,20 @@ function abortRace(room) {
   returnToLobby(room);
 }
 
+// What a computer dog wears (2026-12-02): now and then a hat, something round its neck or on its back, a ride or a trail from
+// the Shop, picked at random each race, so the field is not all bare dogs and players see what there is to buy.
+// (Never the rarest things: those are for players to show off.)
+const BOT_WEARS = { head: 0.4, neck: 0.3, back: 0.3, body: 0.15, ride: 0.3, trail: 0.3 };
+function botCosmetics(dog, random = Math.random) {
+  const out = {};
+  for (const [slot, chance] of Object.entries(BOT_WEARS)) {
+    if (random() >= chance) continue;
+    const choices = SHOP_ITEMS.filter(item => item.slot === slot && item.rarity !== 'legendary' && fitsDog(item, dog));
+    if (choices.length) out[slot] = choices[Math.floor(random() * choices.length)].id;
+  }
+  return out;
+}
+
 function addBots(room) {
   removeBots(room);
   const wanted = Math.min(room.bots?.count ?? 0, MAX_PLAYERS - room.players.size);
@@ -1988,7 +2040,7 @@ function addBots(room) {
     let slot = 0;
     while (taken.some(other => other.slot === slot)) slot += 1;
     const bot = createPlayer(`bot-${room.code}-${slot}`, 'CPU', slot);       // (the board reads "CPU — Meela")
-    Object.assign(bot, { bot: true, level: room.bots.level, dog, ready: true });
+    Object.assign(bot, { bot: true, level: room.bots.level, dog, ready: true, cosmetics: botCosmetics(dog) });
     room.players.set(bot.id, bot);
   }
 }
@@ -2385,7 +2437,13 @@ io.on('connection', (socket) => {
       });
     }
 
-    const secondSeat = room.local && room.players.size < LOCAL_SEATS && data?.localKey === room.localKey;      // another player on the same split screen
+    // Another player at the same screen as one already in the room (Tom, 2026-12-02: split screen in multiplayer): they come
+    // with that player's couch key (the `couchKey` message), need no password, and are named after them ("tom - guest")
+    const couch = typeof data?.couchKey === 'string' && data.couchKey.length >= 16
+      ? [...room.players.values()].find(other => couchKeys.get(other) === data.couchKey && !other.bot) ?? null : null;
+    const onCouch = couch ? [...room.players.values()].filter(other => other.couchOf === couch.id).length : 0;
+    if (couch && onCouch + 1 >= LOCAL_SEATS) return callback({ success: false, error: 'That screen is full' });
+    const secondSeat = Boolean(couch) || (room.local && room.players.size < LOCAL_SEATS && data?.localKey === room.localKey);      // another player on the same split screen
     if (room.singlePlayer && room.hostId !== playerId && !secondSeat) {
       return callback({ success: false, error: 'This is a single-player game' });
     }
@@ -2447,10 +2505,11 @@ io.on('connection', (socket) => {
 
     const player = createPlayer(
       playerId,
-      account?.username ?? playerName(data?.name, `Player ${room.players.size + 1}`),
+      couch ? `${couch.name} - guest${onCouch ? ` ${onCouch + 1}` : ''}`.slice(0, 40) : account?.username ?? playerName(data?.name, `Player ${room.players.size + 1}`),
       slot
     );
-    player.userId = account?.id ?? null;
+    player.userId = couch ? null : account?.id ?? null;
+    if (couch) player.couchOf = couch.id;
     devices.set(player, deviceOf(data));
 
     room.players.set(playerId, player);
@@ -2463,6 +2522,15 @@ io.on('connection', (socket) => {
     });
 
     updateLobby(room);
+  });
+
+  // A key for another player at this player's screen to join the same room with (joinGame's `couchKey`)
+  socket.on('couchKey', (callback) => {
+    const room = rooms.get(playerRooms.get(playerId)), player = room?.players.get(playerId);
+    if (!player || room.singlePlayer) return callback?.({ success: false, error: 'Not in a multiplayer game' });
+    // (kept here, not on the player: everything on a player is sent to the whole room)
+    if (!couchKeys.has(player)) couchKeys.set(player, randomBytes(16).toString('hex'));
+    callback?.({ success: true, key: couchKeys.get(player), roomCode: room.code });
   });
 
   // Only the host can change the course, and only before loading starts.
@@ -2496,6 +2564,16 @@ io.on('connection', (socket) => {
     const count = Number.isInteger(data?.count) ? Math.max(0, Math.min(MAX_PLAYERS - 1, data.count)) : room.bots.count;
     const level = BOT_LEVEL_IDS.includes(data?.level) ? data.level : room.bots.level;
     room.bots = { count, level };
+    callback?.({ success: true });
+    updateLobby(room);
+  });
+
+  // The race's options (host only): the map mirrored (shared/raceRules.js)
+  socket.on('setRules', (data, callback) => {
+    const room = rooms.get(playerRooms.get(playerId));
+    if (!room || room.status !== 'lobby') return callback?.({ success: false, error: 'Not in a lobby' });
+    if (room.hostId !== playerId) return callback?.({ success: false, error: 'Only the host can change the race' });
+    room.rules = changeRules(room.rules, data);
     callback?.({ success: true });
     updateLobby(room);
   });
@@ -2790,6 +2868,17 @@ io.on('connection', (socket) => {
   });
 
   // Fire / drop / eat whatever the dog is holding.
+  // The item button is down (the thing is held behind the dog, where it can take a hit: guardedBy) or up again
+  socket.on('guardItem', (data) => {
+    const room = rooms.get(playerRooms.get(playerId));
+    const player = room?.status === 'racing' ? room.players.get(playerId) : null;
+    if (!player || player.finished) return;
+    const on = data?.on === true && GUARDS.includes(player.item);
+    if (on === Boolean(player.guarding)) return;
+    player.guarding = on;
+    io.to(room.code).emit('itemGuard', { playerId, on });
+  });
+
   socket.on('useItem', () => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.status !== 'racing') return;

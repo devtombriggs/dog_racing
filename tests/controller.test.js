@@ -10,8 +10,8 @@ const pad = ({ buttons = {}, axes = [0, 0, 0, 0] } = {}) => ({
 const RT = 7, LT = 6, A = 0, B = 1, X = 2, LB = 4, RB = 5, LEFT = 14, RIGHT = 15;
 
 test('controller: right trigger goes, left trigger brakes, the stick and the D-pad steer, A jumps, X uses the item', () => {
-  assert.deepEqual(readPad(null), { accelerate: false, brake: false, turn: 0, jump: false, item: false, drift: false });
-  assert.deepEqual(readPad(pad()), { accelerate: false, brake: false, turn: 0, jump: false, item: false, drift: false });
+  assert.deepEqual(readPad(null), { accelerate: false, brake: false, turn: 0, jump: false, item: false, drift: false, back: false });
+  assert.deepEqual(readPad(pad()), { accelerate: false, brake: false, turn: 0, jump: false, item: false, drift: false, back: false });
   assert.equal(readPad(pad({ buttons: { [RT]: 0.4 } })).accelerate, true, 'a trigger part of the way in is enough');
   assert.equal(readPad(pad({ buttons: { [RT]: 0.05 } })).accelerate, false, 'a finger resting on it is not');
   assert.equal(readPad(pad({ buttons: { [LT]: 1 } })).brake, true);
@@ -36,7 +36,7 @@ test('controller: jump and item fire once a press, only while racing, and the ke
   context.after(() => { if (before) Object.defineProperty(globalThis, 'navigator', before); else delete globalThis.navigator; });
   const listeners = { addEventListener() {}, removeEventListener() {} };
   globalThis.window ??= listeners; context.after(() => { if (globalThis.window === listeners) delete globalThis.window; });
-  const input = new PlayerInput({ element: listeners, racing: () => racing, accessible: () => false, onJump: () => fired.push('jump'), onUseItem: () => fired.push('item') });
+  const input = new PlayerInput({ element: listeners, racing: () => racing, accessible: () => false, onJump: () => fired.push('jump'), onUseItem: () => fired.push('item'), onGuard: on => fired.push(`guard:${on}`) });
   input.update();
   assert.deepEqual([input.accelerate, input.brake, input.turn], [false, false, 0]);
   current = pad({ buttons: { [RT]: 1, [A]: 1 }, axes: [-1, 0, 0, 0] });
@@ -45,8 +45,10 @@ test('controller: jump and item fire once a press, only while racing, and the ke
   assert.deepEqual(fired, ['jump'], 'held down is one jump');
   current = pad({ buttons: { [RT]: 1, [X]: 1 } });
   input.update();
-  assert.deepEqual(fired, ['jump', 'item']);
+  // (2026-12-02: the item is used as its button comes up; held a second first, it goes behind the dog)
+  assert.deepEqual(fired, ['jump'], 'a tap does not put it behind the dog: that takes a second held');
   current = pad({ buttons: { [RT]: 1 } }); input.update();
+  assert.deepEqual(fired, ['jump', 'item'], 'used as the button comes up');
   current = pad({ buttons: { [RT]: 1, [A]: 1 } }); input.update();
   assert.deepEqual(fired, ['jump', 'item', 'jump'], 'let go and pressed again');
   // before GO and after the finish the pad does nothing

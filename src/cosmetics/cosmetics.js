@@ -1,27 +1,46 @@
 // What a dog wears (the Shop and the Garage: shared/shop.js), as you see it: in the race, on every player's dog, and on the
-// dog in the Garage.  wear(avatar, { head: 'hat_santa', body: 'coat_pippa' }) puts it on (and takes off whatever was on).
+// dog in the Garage.  wear(avatar, { head: 'hat_santa', body: 'coat_pippa', ... }) puts it on (and takes off whatever was on).
 //
-// Every dog has the same skeleton (root, hips, spine1, spine2, chest, neck1, neck2, head, ears, legs, tail), so nothing here
-// is fitted to a dog by hand:
-//   a hat      is measured from the dog's own head: the part of its skin that moves with the `head` bone.  It goes on top of
-//              the skull (the ears, which have bones of their own, are not counted), as wide as the head, and is fixed to the
-//              head bone, so it nods and turns with the head.
-//   a coat     is cut from the dog's own skin: the part over its back and sides that moves with the spine and chest, lifted a
-//              little off the body, in the coat's colour, and moved by the same bones.  So it fits, and bends as the dog runs.
+// Every dog has the same skeleton (root, hips, spine1, spine2, chest, neck1, neck2, head, ears, legs, tail), so a thing is
+// fitted to a dog by measuring the dog, not by hand:
+//   head    a hat (hats.js) is measured from the dog's own head: the part of its skin that moves with the `head` bone.  It
+//           goes on top of the skull, as wide as the head, and is fixed to the head bone, so it nods and turns with it
+//   neck    a collar, a bandana, a scarf (neckwear.js) goes round the neck where the skin follows the neck bones, as big
+//           round as the neck is there, with its front at the throat
+//   back    a cape, wings, a fin (backpieces.js) stands on the top of the back at the shoulders, as wide as the back
+//   body    a coat (coats.js) is cut from the dog's own skin over its back and sides, and moved by the same bones
+//   ride    what it skids on (rides.js): skidView.js brings it out for a skid; in the Garage the dog stands on it
+//   trail   the look of its skid's sparks and boost trail (trails.js): skidView.js and driftEffects.js draw it
+// The few dogs whose heads are much wider than their skulls (jowls, a ruff of hair) have a number in FIT.
 import * as THREE from 'three';
+import { HATS } from './hats.js';
+import { NECKWEAR } from './neckwear.js';
+import { BACKPIECES } from './backpieces.js';
+import { COATS, makeCoat, coatSample } from './coats.js';
+import { RIDES } from './rides.js';
+import { TRAILS } from './trails.js';
+import { SKINS } from './skins.js';
+import { pawStance } from '../game/dogs/animation.js';
 
-const RED = 0xd3202d, WHITE = 0xf6f4ee;
+// by dog: how much of the measured size a thing is made (head: hats; neck; back)
+const FIT = {
+  enzo: { head: 0.74, neck: 0.95 }, baz_naz: { head: 0.72 }, kombu: { head: 0.9 }, nacho: { head: 0.78 }, barney: { head: 0.95 },
+};
+// by dog: parts of the dog itself that are put away while something is worn in that place (Nacho's own sombrero and poncho)
+const PUT_AWAY = { nacho: { head: /_Hat$/, body: /_Poncho$/ } };
 
 // ---------- the dog's skin, and which bone each part of it follows
-/** The dog's body: the skinned mesh with the most of it (some dogs have a cart, a collar and eyes as meshes of their own) */
+/** The dog's body: its coat (some dogs have hair, a cart, a collar and eyes as meshes of their own) */
 function bodyMesh(model, boneName) {
-  let best = null;
+  let best = null, coat = null;
   model.traverse((object) => {
     if (!object.isSkinnedMesh || object.userData.cosmetic) return;
     if (boneName && !object.skeleton.bones.some(bone => bone.name === boneName)) return;
-    if (!best || object.geometry.getAttribute('position').count > best.geometry.getAttribute('position').count) best = object;
+    const size = object.geometry.getAttribute('position').count;
+    if (/_Coat$/i.test(object.material?.name ?? '') && (!coat || size > coat.geometry.getAttribute('position').count)) coat = object;
+    if (!best || size > best.geometry.getAttribute('position').count) best = object;
   });
-  return best;
+  return coat ?? best;
 }
 /** how much of vertex i follows any of these bones (by their numbers in the skeleton): 0 to 1 */
 function weightOn(geometry, i, bones) {
@@ -32,36 +51,37 @@ function weightOn(geometry, i, bones) {
 }
 const boneNumbers = (mesh, names) => new Set(mesh.skeleton.bones.map((bone, k) => (names.includes(bone.name) ? k : -1)).filter(k => k >= 0));
 
-// ---------- the Santa hat: a red cone that flops over, a band of white fur, a white bobble.  One unit across.
-function santaHat() {
-  const cone = new THREE.ConeGeometry(0.5, 1.05, 18, 8, true).translate(0, 0.52, 0), p = cone.getAttribute('position');
-  // (it flops over to one side and back, more towards the tip)
-  for (let i = 0; i < p.count; i++) { const up = Math.max(0, p.getY(i)) / 1.05, bend = up * up; p.setXYZ(i, p.getX(i) + 0.42 * bend, p.getY(i) - 0.3 * bend * up, p.getZ(i) - 0.3 * bend); }
-  cone.computeVertexNormals();
-  const hat = new THREE.Group();
-  const red = new THREE.MeshStandardMaterial({ color: RED, roughness: 0.85, side: THREE.DoubleSide }), white = new THREE.MeshStandardMaterial({ color: WHITE, roughness: 1 });
-  const band = new THREE.TorusGeometry(0.5, 0.13, 8, 20).rotateX(Math.PI / 2), bobble = new THREE.IcosahedronGeometry(0.17, 1);
-  const tip = new THREE.Vector3(0.42, 1.05 - 0.3, -0.3);
-  const parts = [[cone, red, null], [band, white, null], [bobble, white, tip]];
-  for (const [geometry, material, at] of parts) { const mesh = new THREE.Mesh(geometry, material); if (at) mesh.position.copy(at); mesh.castShadow = true; hat.add(mesh); }
-  hat.userData.dispose = () => { cone.dispose(); band.dispose(); bobble.dispose(); red.dispose(); white.dispose(); };
-  return hat;
-}
-const HATS = { hat_santa: { build: santaHat, wide: 0.92, sink: 0.12, tilt: -0.16 } };       // wide: across, as a share of the head; sink: how far down on to it
-
-/** Where the top of the dog's head is, in the dog's own space (y up): { x, y, z, wide } or null if it has no head to measure */
-function measureHead(model) {
-  const mesh = bodyMesh(model, 'head');
-  if (!mesh) return null;
+/** The corners of the dog's skin that follow these bones, in the dog's own space (y up, z to its nose): [[x, y, z], ...] */
+function skinOf(model, names, least = 0.6) {
+  const mesh = bodyMesh(model, names[0]);
+  if (!mesh) return [];
   // (wherever the dog is standing: its place, its bones' places, and the skin's own reckoning of where it is, all up to date.
   // updateMatrixWorld, not updateWorldMatrix: only that one tells a skinned mesh it has moved)
   model.parent?.updateWorldMatrix(true, false); model.updateMatrixWorld(true); mesh.skeleton.update();
-  const head = boneNumbers(mesh, ['head']), geometry = mesh.geometry, count = geometry.getAttribute('position').count;
+  const bones = boneNumbers(mesh, names), geometry = mesh.geometry, count = geometry.getAttribute('position').count;
   const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert().multiply(mesh.matrixWorld), v = new THREE.Vector3(), points = [];
   for (let i = 0; i < count; i++) {
-    if (weightOn(geometry, i, head) < 0.6) continue;
+    if (weightOn(geometry, i, bones) < least) continue;
     mesh.getVertexPosition(i, v); v.applyMatrix4(toModel); points.push([v.x, v.y, v.z]);
   }
+  return points;
+}
+/** where a bone is, in the dog's own space */
+const boneAt = (model, bone) => bone.getWorldPosition(new THREE.Vector3()).applyMatrix4(new THREE.Matrix4().copy(model.matrixWorld).invert());
+
+/** Fix `object` to `bone` so that it is at `inModel` (a matrix in the dog's own space) as the dog stands now, and moves with the bone */
+function fixTo(bone, model, object, inModel) {
+  const local = new THREE.Matrix4().copy(bone.matrixWorld).invert().multiply(model.matrixWorld).multiply(inModel);
+  local.decompose(object.position, object.quaternion, object.scale);
+  object.traverse((part) => { part.userData.cosmetic = true; });
+  bone.add(object);
+  return { object, update: object.userData.update ?? null, dispose: () => { bone.remove(object); object.userData.dispose?.(); } };
+}
+
+// ---------- head
+/** Where the top of the dog's head is, in the dog's own space: { x, y, z, wide } or null if it has no head to measure */
+function measureHead(model) {
+  const points = skinOf(model, ['head']);
   if (points.length < 12) return null;
   const xs = points.map(q => q[0]), min = Math.min(...xs), max = Math.max(...xs), mid = (min + max) / 2, wide = max - min;
   // the top of the skull: the highest of the head down its middle (not the brows either side), and where along it that is
@@ -73,69 +93,110 @@ function measureHead(model) {
 function putOnHat(avatar, id) {
   const spec = HATS[id], head = avatar.bones.head, at = spec && head ? measureHead(avatar.model) : null;
   if (!at) return null;
-  const hat = spec.build(), size = at.wide * spec.wide;
-  // where it goes in the dog's own space...
-  const inModel = new THREE.Matrix4().compose(new THREE.Vector3(at.x, at.y - size * spec.sink, at.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(spec.tilt, 0, 0)), new THREE.Vector3(size, size, size));
-  // ...and so where that is for the head bone, as the head is now: from then on it moves with the head
-  const local = new THREE.Matrix4().copy(head.matrixWorld).invert().multiply(avatar.model.matrixWorld).multiply(inModel);
-  local.decompose(hat.position, hat.quaternion, hat.scale);
-  hat.name = `Cosmetic_${id}`; hat.userData.cosmetic = true;
-  head.add(hat);
-  return { object: hat, dispose: () => { head.remove(hat); hat.userData.dispose(); } };
+  const hat = spec.build(), size = at.wide * spec.wide * (FIT[avatar.dogId]?.head ?? 1);
+  const inModel = new THREE.Matrix4().compose(new THREE.Vector3(at.x, at.y - size * spec.sink, at.z - size * (spec.back ?? 0)), new THREE.Quaternion().setFromEuler(new THREE.Euler(spec.tilt, 0, 0)), new THREE.Vector3(size, size, size));
+  hat.name = `Cosmetic_${id}`;
+  return fixTo(head, avatar.model, hat, inModel);
 }
 
-// ---------- a coat: the dog's own back and sides, lifted off the body
-const COATS = { coat_pippa: { color: RED, trim: 0xf3e6c8, lift: 0.012, bones: ['spine1', 'spine2', 'chest'], under: 0.3 } };       // under: how far round under the belly it comes (0: the top half only)
+// ---------- neck
+/** The dog's neck, in its own space: { centre, axis (towards the head), throat (the way its front faces), radius } or null */
+function measureNeck(model, bones) {
+  if (!bones.neck1 || !bones.head) return null;
+  const points = skinOf(model, ['neck1', 'neck2'], 0.35);
+  if (points.length < 12) return null;
+  const from = boneAt(model, bones.neck1), to = boneAt(model, bones.head), axis = to.clone().sub(from), long = axis.length();
+  axis.normalize();
+  const throat = new THREE.Vector3(0, -1, 0.55); throat.addScaledVector(axis, -throat.dot(axis)).normalize();
+  const side = new THREE.Vector3().crossVectors(axis, throat).normalize();
+  // a slice of the neck a little under half way up it: its middle, and how far out its skin is
+  const along = p => (p[0] - from.x) * axis.x + (p[1] - from.y) * axis.y + (p[2] - from.z) * axis.z;
+  const slice = points.filter(p => Math.abs(along(p) - long * 0.42) < long * 0.2);
+  if (slice.length < 8) return null;
+  // (its middle is the middle of its skin there, top to throat and side to side: not of the bone, which runs along the top)
+  const spine = from.clone().addScaledVector(axis, long * 0.42), reach = (way) => { const t = slice.map(p => (p[0] - spine.x) * way.x + (p[1] - spine.y) * way.y + (p[2] - spine.z) * way.z).sort((a, b) => a - b); return [t[Math.floor(t.length * 0.03)], t[Math.floor(t.length * 0.97)]]; };
+  const [up, down] = reach(throat), [left, right] = reach(side);
+  const centre = spine.clone().addScaledVector(throat, (up + down) / 2).addScaledVector(side, (left + right) / 2);
+  const radius = Math.max((down - up) / 2, (right - left) / 2) * 0.96;
+  return { centre, axis, throat, radius };
+}
 
+function putOnNeck(avatar, id) {
+  const spec = NECKWEAR[id], bone = avatar.bones.neck2 ?? avatar.bones.neck1, at = spec && bone ? measureNeck(avatar.model, avatar.bones) : null;
+  if (!at) return null;
+  const thing = spec.build(), size = at.radius * (spec.snug ?? 1) * (FIT[avatar.dogId]?.neck ?? 1);
+  const side = new THREE.Vector3().crossVectors(at.axis, at.throat).normalize();
+  const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, at.axis, at.throat));
+  thing.name = `Cosmetic_${id}`;
+  return fixTo(bone, avatar.model, thing, new THREE.Matrix4().compose(at.centre, turn, new THREE.Vector3(size, size, size)));
+}
+
+// ---------- back
+/** The top of the dog's back at its shoulders, in its own space: { x, y, z, wide } or null */
+function measureBack(model, bones) {
+  if (!bones.chest || !bones.neck1) return null;
+  const points = skinOf(model, ['chest', 'spine2'], 0.5);
+  if (points.length < 12) return null;
+  const xs = points.map(q => q[0]).sort((a, b) => a - b), min = xs[Math.floor(xs.length * 0.03)], max = xs[Math.floor(xs.length * 0.97)], mid = (min + max) / 2, wide = max - min;
+  const chest = boneAt(model, bones.chest), neck = boneAt(model, bones.neck1), z = chest.z + (neck.z - chest.z) * 0.55;
+  const ridge = points.filter(q => Math.abs(q[0] - mid) < wide * 0.2 && Math.abs(q[2] - z) < wide * 0.45);
+  if (!ridge.length) return null;
+  return { x: mid, y: Math.max(...ridge.map(q => q[1])), z, wide };
+}
+
+function putOnBack(avatar, id) {
+  const spec = BACKPIECES[id], bone = avatar.bones.chest, at = spec && bone ? measureBack(avatar.model, avatar.bones) : null;
+  if (!at) return null;
+  const thing = spec.build(), size = at.wide * (spec.size ?? 1) * (FIT[avatar.dogId]?.back ?? 1);
+  thing.name = `Cosmetic_${id}`;
+  return fixTo(bone, avatar.model, thing, new THREE.Matrix4().compose(new THREE.Vector3(at.x, at.y, at.z), new THREE.Quaternion(), new THREE.Vector3(size, size, size)));
+}
+
+// ---------- body
 function putOnCoat(avatar, id) {
   const spec = COATS[id], mesh = spec ? bodyMesh(avatar.model, 'chest') : null;
   if (!mesh) return null;
-  const from = mesh.geometry, position = from.getAttribute('position'), normal = from.getAttribute('normal'), count = position.count;
-  if (!normal || !from.getAttribute('skinIndex')) return null;
-  const torso = boneNumbers(mesh, spec.bones);
-  // which of the dog's skin the coat covers: what follows the spine and chest, and is not underneath
-  let low = Infinity, high = -Infinity;
-  const on = new Uint8Array(count);
-  for (let i = 0; i < count; i++) if (weightOn(from, i, torso) > 0.55) { on[i] = 1; low = Math.min(low, position.getY(i)); high = Math.max(high, position.getY(i)); }
-  const belly = low + (high - low) * (0.5 - spec.under * 0.5);
-  for (let i = 0; i < count; i++) if (on[i] && position.getY(i) < belly) on[i] = 0;
-  // its triangles: those with every corner covered.  (The dog's skin is drawn in pieces, by material: the piece it is cut from
-  // is whichever has the triangles)
-  const index = from.getIndex(), corners = index ? index.count : count, at = k => (index ? index.getX(k) : k), kept = [];
-  for (let k = 0; k < corners; k += 3) { const a = at(k), b = at(k + 1), c = at(k + 2); if (on[a] && on[b] && on[c]) kept.push(a, b, c); }
-  if (kept.length < 30) return null;
-  // the edge of the coat (a triangle's side that no other of its triangles shares) is trimmed in another colour
-  const sides = new Map();
-  for (let k = 0; k < kept.length; k += 3) for (const [a, b] of [[kept[k], kept[k + 1]], [kept[k + 1], kept[k + 2]], [kept[k + 2], kept[k]]]) { const key = a < b ? `${a}_${b}` : `${b}_${a}`; sides.set(key, (sides.get(key) ?? 0) + 1); }
-  const edge = new Set();
-  for (const [key, n] of sides) if (n === 1) for (const i of key.split('_')) edge.add(Number(i));
-  // a geometry of its own, with only the corners it uses
-  const remap = new Map(), used = [];
-  for (const i of kept) if (!remap.has(i)) { remap.set(i, used.length); used.push(i); }
-  const geometry = new THREE.BufferGeometry(), pos = new Float32Array(used.length * 3), nor = new Float32Array(used.length * 3), col = new Float32Array(used.length * 3);
-  const main = new THREE.Color(spec.color), trim = new THREE.Color(spec.trim);
-  used.forEach((i, n) => {
-    const nx = normal.getX(i), ny = normal.getY(i), nz = normal.getZ(i);
-    pos.set([position.getX(i) + nx * spec.lift, position.getY(i) + ny * spec.lift, position.getZ(i) + nz * spec.lift], n * 3); nor.set([nx, ny, nz], n * 3);
-    const c = edge.has(i) ? trim : main; col.set([c.r, c.g, c.b], n * 3);
-  });
-  geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  for (const name of ['skinIndex', 'skinWeight']) {
-    const source = from.getAttribute(name), array = new source.array.constructor(used.length * 4);
-    used.forEach((i, n) => { for (let k = 0; k < 4; k++) array[n * 4 + k] = source.getComponent(i, k); });
-    geometry.setAttribute(name, new THREE.BufferAttribute(array, 4, source.normalized));
-  }
-  geometry.setIndex(kept.map(i => remap.get(i)));
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
-  const coat = new THREE.SkinnedMesh(geometry, material);
-  coat.name = `Cosmetic_${id}`; coat.userData.cosmetic = true; coat.castShadow = mesh.castShadow; coat.frustumCulled = false;
-  coat.position.copy(mesh.position); coat.quaternion.copy(mesh.quaternion); coat.scale.copy(mesh.scale);
-  mesh.parent.add(coat);
-  coat.bind(mesh.skeleton, mesh.bindMatrix);
-  return { object: coat, dispose: () => { coat.parent?.remove(coat); geometry.dispose(); material.dispose(); } };
+  // (where the neck starts and the tail starts, as the skin was made: the coat runs from one to the other)
+  const restZ = (name) => { const k = mesh.skeleton.bones.findIndex(bone => bone.name === name); return k < 0 ? null : new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(mesh.skeleton.boneInverses[k]).invert()).z; };
+  const front = restZ('neck1'), back = restZ('tail1') ?? restZ('hips');
+  const coat = makeCoat(mesh, spec, boneNumbers(mesh, ['spine1', 'spine2', 'chest', 'hips']), front != null && back != null && front > back ? { front, back } : null);
+  if (!coat) return null;
+  coat.object.name = `Cosmetic_${id}`; coat.object.userData.cosmetic = true;
+  return coat;
 }
 
-const PUT_ON = { head: putOnHat, body: putOnCoat };
+// ---------- what it skids on, and the look of its sparks
+function putOnRide(avatar, id) {
+  if (!RIDES[id]) return null;
+  // in a race, the skid brings it out (skidView.js)
+  if (avatar.skid) { avatar.skid.setRide(id); return { dispose: () => avatar.skid.setRide(null) }; }
+  // in the Garage, the dog stands on it
+  const stance = pawStance(avatar.group, avatar.bones), scale = avatar.config.scale;
+  const ride = RIDES[id]({ length: stance.front - stance.back + 0.2 * scale, width: Math.max(stance.side * 2 + 0.07 * scale, 0.12 * scale), size: Math.min(1, Math.max(0.5, scale / 5)) });
+  ride.object.position.z = (stance.front + stance.back) / 2;
+  avatar.group.add(ride.object);
+  avatar.model.position.y += ride.deckTop;
+  return { object: ride.object, update: delta => ride.update(delta, 7), dispose: () => { avatar.model.position.y -= ride.deckTop; ride.dispose(); } };
+}
+
+function putOnTrail(avatar, id) {
+  if (!TRAILS[id]) return null;
+  avatar.trailStyle = TRAILS[id];
+  avatar.skid?.restyle();
+  return { dispose: () => { avatar.trailStyle = null; avatar.skid?.restyle(); } };
+}
+
+// ---------- its coat in another colour
+function putOnSkin(avatar, id) {
+  const spec = SKINS[id], mesh = spec ? bodyMesh(avatar.model, 'chest') : null;
+  if (!mesh) return null;
+  const own = mesh.material, picture = new THREE.TextureLoader().load(spec.coat);
+  picture.flipY = false; picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 4;
+  mesh.material = own.clone(); mesh.material.map = picture;
+  return { dispose: () => { mesh.material.dispose(); picture.dispose(); mesh.material = own; } };
+}
+
+const PUT_ON = { skin: putOnSkin, head: putOnHat, neck: putOnNeck, back: putOnBack, body: putOnCoat, ride: putOnRide, trail: putOnTrail };
 
 /**
  * Puts on a dog what it is wearing, taking off whatever it had on.  avatar: a DogAvatar whose model has loaded (LocalDog,
@@ -143,11 +204,46 @@ const PUT_ON = { head: putOnHat, body: putOnCoat };
  */
 export function wear(avatar, cosmetics) {
   for (const worn of avatar.worn ?? []) worn.dispose();
-  avatar.worn = [];
+  for (const part of avatar.putAway ?? []) part.visible = true;
+  avatar.worn = []; avatar.putAway = [];
   if (!avatar.model) return;
   for (const [slot, id] of Object.entries(cosmetics ?? {})) {
     let worn = null;
     try { worn = PUT_ON[slot]?.(avatar, id) ?? null; } catch (error) { console.warn(`[Cosmetics] ${id} could not be put on ${avatar.dogId}:`, error); }
-    if (worn) avatar.worn.push(worn);
+    if (!worn) continue;
+    avatar.worn.push(worn);
+    const away = PUT_AWAY[avatar.dogId]?.[slot];
+    if (away) avatar.model.traverse((part) => { if (part.isMesh && !part.userData.cosmetic && away.test(part.material?.name ?? '')) { part.visible = false; avatar.putAway.push(part); } });
   }
+}
+
+/** Each frame: whatever a dog is wearing that moves (a propeller, a cape, wings).  speed: the dog's, in m/s */
+export function tickCosmetics(avatar, delta, speed = 0) {
+  for (const worn of avatar.worn ?? []) worn.update?.(delta, speed);
+}
+
+/**
+ * Something from the shop by itself, standing on y = 0 (for its picture in the Shop, and the gallery): a group with
+ * userData.dispose (and userData.update if it moves), or null for what has no shape of its own (a trail).
+ */
+export function standalone(id) {
+  if (HATS[id]) return HATS[id].build();
+  if (BACKPIECES[id]) return BACKPIECES[id].build();
+  if (COATS[id]) return coatSample(id);
+  if (NECKWEAR[id]) {
+    // (stood up, its front to the front)
+    const thing = NECKWEAR[id].build(), holder = new THREE.Group();
+    thing.scale.setScalar(0.42); thing.position.y = 0.75; thing.rotation.x = 0.25;
+    holder.add(thing); holder.userData = thing.userData;
+    return holder;
+  }
+  if (RIDES[id]) {
+    // (in a holder of its own: the ride's own update is the one that moves it)
+    const ride = RIDES[id]({ length: 1.25, width: 0.42, size: 0.8 }), holder = new THREE.Group();
+    holder.add(ride.object);
+    holder.userData.update = delta => ride.update(delta, 7);
+    holder.userData.dispose = () => ride.dispose();
+    return holder;
+  }
+  return null;
 }

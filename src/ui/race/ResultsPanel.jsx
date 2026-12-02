@@ -20,6 +20,26 @@ const secondsTo = (when, now) => Math.max(0, Math.ceil((when - now) / 1000));
 
 // The Grand Prix points after a race: everyone's total, what they just scored, and after the last
 // race the winner
+// The podium (2026-12-02): the first three, on their steps, when a race or a whole Grand Prix is over.
+// top: [{ playerId, name, dog }] in order, the winner first
+function Podium({ top, socketId }) {
+  if (top.length < 2) return null;
+  const portrait = dog => DOGS[dog]?.portrait.replace(/\.png.*$/, '.webp');
+  // (as a podium stands: second on the left, the winner in the middle and highest, third on the right)
+  const steps = [top[1], top[0], top[2]].map((entry, i) => ({ entry, place: [2, 1, 3][i] })).filter(step => step.entry);
+  return (
+    <ol className="race-podium" aria-label="The podium">
+      {steps.map(({ entry, place }) => (
+        <li key={entry.playerId} className={`race-podium__step race-podium__step--${place}${entry.playerId === socketId ? ' race-podium__step--you' : ''}`}>
+          <img src={portrait(entry.dog)} alt="" draggable="false" />
+          <b>{entry.name === 'CPU' ? DOGS[entry.dog]?.displayName ?? 'CPU' : entry.name}</b>
+          <span>{ordinal(place)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function GrandPrixTable({ grandPrix, socketId }) {
   const winner = grandPrix.table[0];
   return (
@@ -51,7 +71,7 @@ function GrandPrixTable({ grandPrix, socketId }) {
 // Home while others are still running: Watch the race puts the results away and the camera behind another dog, with
 // arrows (and the arrow keys) to go from dog to dog (Tom, 2026-11-27: "spectate by jumping to each character view")
 // standings: the race order; spectating: the id of the dog being watched (session.state.spectating)
-export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = null, grandPrix = null, socketId = null, buttons = true, coins = null, standings = [], spectating = null }) {
+export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = null, grandPrix = null, socketId = null, buttons = true, coins = null, standings = [], spectating = null, ghost = null }) {
   const over = lobbyReturnAt !== null;
   const clockNow = useClock(over || raceEndsAt !== null);
   const [watching, setWatching] = useState(false);
@@ -96,12 +116,16 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
   const midGrandPrix = table && !grandPrix.final;
   return (
     <div className="zr-card race-results">
+      {over && <Podium top={table && grandPrix.final ? grandPrix.table.slice(0, 3) : [...standings].sort((a, b) => a.place - b.place).slice(0, 3)} socketId={socketId} />}
       {table && <GrandPrixTable grandPrix={grandPrix} socketId={socketId} />}
 
       {!(table && grandPrix.final) && (
         <>
           <h2>{finishTime !== null ? 'Race Complete!' : 'Race Over'}</h2>
           {finishTime === null && <p>Time ran out before you finished</p>}
+          {/* a time trial (game/ghost.js): against this player's own best run on the map */}
+          {finishTime !== null && ghost?.beaten && <p><b>New best time!</b> That run is your ghost now.</p>}
+          {finishTime !== null && !ghost?.beaten && ghost?.best != null && <p>Your ghost’s time: {formatTime(ghost.best)}</p>}
         </>
       )}
 

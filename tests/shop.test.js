@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb, AccountError } from '../server/db.js';
 import { createAccounts } from '../server/accounts.js';
-import { SHOP_ITEMS, SHOP_ITEM, PLACE_COINS, DID_NOT_FINISH, LOCKED_DOGS, SLOTS, coinsForRace, coinsForGrandPrix, dogUnlocked, fitsDog, cosmeticsFor } from '../shared/shop.js';
+import { SHOP_ITEMS, SHOP_ITEM, PLACE_COINS, DID_NOT_FINISH, LOCKED_DOGS, SLOTS, RARITY, coinsForRace, coinsForGrandPrix, dogUnlocked, fitsDog, cosmeticsFor } from '../shared/shop.js';
 
 function call(accounts, method, path, { body, cookie = '' } = {}) {
   return new Promise((resolve) => {
@@ -47,7 +47,10 @@ test('the shop\'s prices: silly things to wear are cheap, skins dearer, characte
   assert.ok(dearest('accessory') < cheapest('character'));
   // an accessory is a handful of middling races; a character is a long way off, but not out of reach
   const middling = PLACE_COINS[2];
-  assert.ok(dearest('accessory') / middling <= 12 && cheapest('character') / middling >= 60 && dearest('character') / PLACE_COINS[0] <= 120);
+  // (2026-12-02: things to wear come in four rarities; the common ones are still a handful of races, and the rarest is still under a character)
+  const common = SHOP_ITEMS.filter(item => item.rarity === 'common');
+  assert.ok(common.length >= 20 && Math.max(...common.map(item => item.price)) / middling <= 12 && cheapest('character') / middling >= 60 && dearest('character') / PLACE_COINS[0] <= 120);
+  for (const item of SHOP_ITEMS.filter(each => each.kind === 'accessory')) assert.ok(RARITY[item.rarity], `${item.id} has a rarity`);
   assert.equal(SHOP_ITEM.hat_santa.slot, 'head'); assert.equal(SHOP_ITEM.hat_santa.dogs, undefined, 'the Santa hat fits every dog');
   assert.deepEqual(SHOP_ITEM.coat_pippa.dogs, ['gsp']); assert.equal(SHOP_ITEM.coat_pippa.slot, 'body');
   assert.deepEqual(LOCKED_DOGS, { ziggy: 'dog_ziggy', barney: 'dog_barney', merlin: 'dog_merlin', nacho: 'dog_nacho' });         // (Jimmy was the first; he is free again)

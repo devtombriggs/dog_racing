@@ -98,6 +98,21 @@ Menu: **Multiplayer → Local → Split Screen**. Each player in turn presses En
 
 How it works: the server sees a single-player room with up to three more seats (`local: true`; only the page that made the room has the key to them). The first player's `GameSession` makes one more for each other player (`guest: true`, in `state.local.guests`) on a connection of its own (`startLocalGame`), and the race screen is one `RaceScreen` per session (`SplitRace` in `src/App.jsx`), so each share of the screen is a whole game of its own: the map is loaded and drawn once per player. `PlayerInput` takes the player's `device`. Only the first session makes the countdown and music. A split-screen game does not survive a page refresh. Menus still need the mouse.
 
+### Split screen in a multiplayer room, and everyone picking at once (2026-12-02)
+
+In a multiplayer room's lobby (character select) the bottom of the screen says how another player at the same screen joins:
+**A on a controller** nobody there is using, or **Enter** if the keyboard is free. They join the same room as
+"<name> - guest" (the server names them: `couchKey` and `joinGame` in `server/server.js`; no password asked, no account,
+no coins), and the race is split between the players at that screen as in a local game. A ✕ beside their name takes them out.
+
+Player 1 has the keyboard and mouse, unless a controller was the last thing they used in the menus when they came in: then
+that controller is theirs and the keyboard is free for the next player.
+
+On character select, in a local split-screen game and with guests in a multiplayer room alike, **everyone picks at once**
+(`DogSelectScreen.jsx`): each player has a highlight of their own (P1, P2...) moved with their own arrows or WASD, D-pad or
+stick; Enter or A picks, Backspace or B gives the dog back to choose again. The mouse is the keyboard player's. Player 1 on
+a controller presses Start for Next. A local game goes on to the map when everyone has a dog.
+
 ## Voice chat
 
 Voice chat is **on**. Nobody's microphone comes on unless they tick the box, and single-player games have no voice chat. To take it out, build the game with `VITE_VOICE_CHAT=0` and start the server with `VOICE_CHAT=0`. On a public server, note that hosted rooms are listed for anyone to join, and everyone in a room is in its voice chat.
@@ -273,6 +288,67 @@ Branch `coins` (2026-11-26). Signed-in players win coins from races and spend th
 - **For trying things out:** `UNLOCK_ALL=1` on the server lets anyone race as a dog from the Shop (the tests use it).
 - **Admins:** `ADMIN_EMAILS` in `.env` (email addresses, commas between) names the accounts that own everything in the Shop without buying it and show 999,999 coins. Nothing is written to the database for it, so taking an address off the list makes it an ordinary account again.
 - **Tests:** `tests/shop.test.js`, and two in `tests/server.test.js`.
+
+### What there is to wear (2026-12-02)
+
+About eighty things in six places, one in each place at a time: **Head** (hats), **Neck** (collars, bandanas, bows), **Back**
+(capes, wings, a jetpack, balloons: what is seen most, since the race is watched from behind), **Coat**, **Drift ride** (what
+the dog hops on to for a skid, in place of crouching) and **Boost trail** (the colour and shape of its skid sparks and boost
+trail). Each has a rarity (`RARITY` in `shared/shop.js`: common 300, rare 700, epic 1,500, legendary 3,000 coins).
+
+| What | Where |
+|---|---|
+| The list, the prices, who can wear what | `shared/shop.js` (`SHOP_ITEMS`, `SLOTS`, `RARITY`) |
+| Measuring a dog and putting things on it | `src/cosmetics/cosmetics.js` (`wear`, `tickCosmetics`, `standalone`) |
+| How each thing looks, by its id | `src/cosmetics/hats.js`, `neckwear.js`, `backpieces.js`, `coats.js`, `rides.js`, `trails.js` |
+| The modelling kit they are built with | `src/cosmetics/kit.js` (smooth shapes, cloth, fur, gold, drawn textures) |
+| The pictures in the Shop and Garage | `src/cosmetics/thumbs.js` (each is the thing itself, drawn once) |
+
+Nothing is fitted to a dog by hand: hats are measured from the head's skin, neckwear from the neck's, back pieces from the
+shoulders', and a coat is cut from the dog's own skin (with a smooth hem and a pattern worked out in its shader). The few dogs
+with heads much wider than their skulls have a number in `FIT` (cosmetics.js). Merlin wears no hats or coats (he has his own),
+Jimmy no coats, and Enzo, the twins and Jimmy no rides (they skid their own way): `notDogs` in the list.
+
+**To add one:** write its builder in the right file under `src/cosmetics/` (same id), add a line to `SHOP_ITEMS`, and look at it
+at `http://localhost:5173/cosmetics-gallery.html` (dev server only), for example `?items=hat_crown`, `?dog=gsp&each=slot:head`
+or `?dogs=all&wear=head:hat_crown&view=quarter&focus=head`. In the Garage anything not yet owned can be tried on the dog first.
+The computer's dogs wear a few things at random each race (never legendary ones): `botCosmetics` in `server/server.js`.
+
+## Slipstream, the start boost and race feedback (2026-12-02)
+
+The rules and numbers are in `shared/kartFeel.js` (tested in `tests/kart-feel.test.js`); `LocalDog.js` applies them.
+
+- **Slipstream.** Sit right behind another dog (2.5 to 16 m back, in its line, both at pace). For the first 1.2 seconds nothing
+  happens and nothing is drawn. Then thin wind lines build round the dog, and after 2.6 seconds in all a boost fires (1.22x
+  for about 2 seconds). Out of the wake, what has built up drains in under a second. Only the player's own dog (computer dogs
+  do not slipstream), and only that player sees the wind.
+- **Start boost.** Press and hold Go after the "2" of the countdown appears: within 0.45 s of it is the big boost, any later
+  a small one. Holding Go from before the "2" makes the dog scrabble on the spot for a moment at GO. Keyboard and controller
+  only: on a phone, and in accessibility mode, the dog runs by itself and starts as before.
+- **Wind lines** (`src/game/dogs/windStreaks.js`) are the slipstream's alone: no drift, and no other boost, draws them.
+- **Sounds** (`src/audio/sfx.js`) are made by the browser as they are played (no files): boosts, a perfect start, the skid's
+  boost being ready, a hit, a wall, an item, a place gained or lost, the final lap, the finish. They follow the mute button
+  and the Effects slider. A controller rumbles on the same events.
+- **Final lap.** A fanfare, "FINAL LAP!" on screen, and the music plays 12% faster (same pitch).
+- **Look behind.** Hold Q or B (Y on a controller).
+
+## Race options, coins on the road, ghosts and the rest (2026-12-02)
+
+- **Mirror** (`shared/raceRules.js`, chosen by the host beside the computer dogs): the map as in a mirror. The race is the
+  same: each player's picture, course map and steering are flipped (`Race.js`). (Speed classes were tried and taken out.)
+- **Coins on the road** (`shared/trackCoins.js`, `src/pickups/trackCoins.js`): rows of five, placed along every lap clear of
+  hazards, boxes and bones (the Boneyard has none: no clear road). Each one is a coin at the end of the race (30 at most), and
+  the coins a dog carries (10 at most) each add 0.5% to its top speed; knocked over, it drops 3. Back after 15 s. The
+  computer's dogs leave them.
+- **Held behind** (`guardedBy` in `server/server.js`): the item button held down for a second carries a tennis ball or chew toy
+  behind the dog, where it takes one tennis ball or red frisbee for it. The item is used as the button comes up; a tap
+  uses it from the front as before and never shows it behind.
+- **Time trial ghosts** (`src/game/ghost.js`): alone, no computer dogs. The best run on each map is kept in
+  the browser and runs beside you as a pale blue dog.
+- **Podium**: the first three on the results card (`Podium` in `ui/race/ResultsPanel.jsx`), after a race and after a Grand Prix.
+- **The Shop's model dog** ("Biscuit": Poppy's model in a golden coat, `public/models/model_dog_coat.jpg`) wears whatever
+  is clicked in the Shop, so anything can be tried before it is bought. A character clicked is shown as itself.
+- **Skins** (`src/cosmetics/skins.js`, the `skin` place): a dog's coat picture redrawn in other colours. Poppy has three.
 
 ## Bypass Dash
 

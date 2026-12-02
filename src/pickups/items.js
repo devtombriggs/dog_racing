@@ -157,6 +157,7 @@ export function createItems({ scene, renderer }) {
       if (position) burst(position, 0xff5a5a);
     },
 
+    setGuard(playerId, on) { const entry = held.get(playerId); if (entry) entry.guard = Boolean(on); },
     setHeld(playerId, item, as = null) {
       const current = held.get(playerId);
       if (current?.object) { root.remove(current.object); current.object.children[0].material.dispose(); }
@@ -186,7 +187,8 @@ export function createItems({ scene, renderer }) {
     },
 
     // track: the generated map, if it is one (a chew toy on a platform moves with it)
-    update(delta, anchors, groundAt = null, track = null) {
+    // dogOf(playerId): that player's dog (its group), for a thing held behind it
+    update(delta, anchors, groundAt = null, track = null, dogOf = null) {
       const t = performance.now() / 1000;
       for (const [playerId, entry] of held) {
         if (!entry.object && (templates[entry.item] || entry.item === 'special')) { entry.object = makeHeld(entry.item, entry.as); entry.object.scale.setScalar(phoneView().item); root.add(entry.object); }
@@ -197,6 +199,13 @@ export function createItems({ scene, renderer }) {
         anchor.getWorldPosition(anchorPos);
         // (drawn smaller, on a phone, it also sits nearer the head)
         entry.object.position.set(anchorPos.x, anchorPos.y + ABOVE_HEAD * (0.45 + 0.55 * entry.object.scale.x) + Math.sin(t * 3) * 0.08, anchorPos.z);
+        // (held behind: down from over its head to just behind its tail, eased)
+        entry.behind = (entry.behind ?? 0) + ((entry.guard ? 1 : 0) - (entry.behind ?? 0)) * (1 - Math.exp(-14 * delta));
+        const dog = entry.behind > 0.01 ? dogOf?.(playerId) : null;
+        if (dog) {
+          const yaw = dog.rotation.y, back = 1.9;
+          entry.object.position.lerp(anchorPos.set(dog.position.x - Math.sin(yaw) * back, dog.position.y + 0.75, dog.position.z - Math.cos(yaw) * back), entry.behind);
+        }
         entry.object.userData.spinner.rotation.y += delta * SPIN;
         entry.object.userData.badge?.scale.setScalar(HELD.special.scale * (1 + 0.1 * Math.sin(t * 9)));
       }

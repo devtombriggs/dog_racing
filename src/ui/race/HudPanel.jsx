@@ -15,6 +15,7 @@ export function HudPanel({ state, speedRef }) {
         <div className="race-hud__lap">
           LAP <strong>{lap}/{lapsFor(room?.mapId ?? DEFAULT_MAP)}</strong>
           {room?.grandPrix && <span>🏆 {room.grandPrix.round}/{room.grandPrix.of}</span>}
+          {state.raceCoins > 0 && <span className="race-hud__coins"><img src="/ui/coin.webp" alt="Coins" draggable="false" />{state.raceCoins}</span>}
         </div>
       </div>
       <div className="race-speed" aria-label="Speed">

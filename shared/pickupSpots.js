@@ -174,7 +174,7 @@ function lapDistance(a, b, length) {
   return Math.min(d, length - d);
 }
 
-function isClear(path, s) {
+export function isClear(path, s) {
   if (lapDistance(s, 0, path.length) < START_CLEAR) return false;
   return !path.hazards.some(([a, b]) => {
     const mid = (a + b) / 2, half = (b - a) / 2;
