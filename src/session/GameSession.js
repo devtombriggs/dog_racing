@@ -89,6 +89,7 @@ export class GameSession {
 
   state = {
     garageDog: null,         // the dog the Garage is showing
+    shopTab: 'head',         // the shelf of the Shop / the place in the Garage last looked at: the two keep in step
     screen: 'menu',          // 'shop' | 'garage' | 'menu' | 'leaderboards' | 'join' | 'localJoin' | 'selection' | 'mapSelect' | 'mapVote' | 'race'
     raceNumber: 0,           // counts the races this visit: each one gets a fresh race screen
     notice: '',              // a passing word about someone else ("Berri lost connection"), shown for a few seconds

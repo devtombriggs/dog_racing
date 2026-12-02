@@ -15,6 +15,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ballPositionAt, ballSeconds, ballBouncesAt } from '../../shared/items.js';
 import { buildRocket } from './firework.js';
+import { parrot } from '../cosmetics/gear.js';
 import { buildCollar } from './collar.js';
 import { phoneView } from '../touch.js';
 import { portraitOf } from '../config/dogs.js';
@@ -135,8 +136,9 @@ export function createItems({ scene, renderer }) {
   return {
     envMap: envTex,                            // for anything else golden (the collar a dog is wearing)
 
-    throwFrisbee({ id, position, yaw }) {
-      frisbees.set(id, { from: [...position], to: [...position], yaw, at: performance.now(), object: null });
+    // look: 'parrot' for Blackbeard's (his parrot flies in the frisbee's place)
+    throwFrisbee({ id, position, yaw, look = null }) {
+      frisbees.set(id, { from: [...position], to: [...position], yaw, at: performance.now(), object: null, look });
     },
     moveFrisbees(list) {
       for (const { id, position, yaw } of list) {
@@ -152,7 +154,7 @@ export function createItems({ scene, renderer }) {
     },
     removeFrisbee(id, position) {
       const f = frisbees.get(id);
-      if (f?.object) root.remove(f.object);
+      if (f?.object) { root.remove(f.object); if (f.bird) f.object.userData.dispose?.(); }
       frisbees.delete(id);
       if (position) burst(position, 0xff5a5a);
     },
@@ -210,12 +212,16 @@ export function createItems({ scene, renderer }) {
         entry.object.userData.badge?.scale.setScalar(HELD.special.scale * (1 + 0.1 * Math.sin(t * 9)));
       }
       for (const f of frisbees.values()) {
+        if (!f.object && f.look === 'parrot') { f.object = parrot(true); f.object.scale.setScalar(0.9); f.bird = true; root.add(f.object); }
         if (!f.object && templates.frisbee) { f.object = templates.frisbee.clone(true); f.object.scale.setScalar(1.3); root.add(f.object); }
         if (!f.object) continue;
         const k = Math.min(1, (performance.now() - f.at) / 50);       // the server moves it every 50 ms
         f.object.position.set(f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k, f.from[2] + (f.to[2] - f.from[2]) * k);
-        f.object.rotation.y += delta * 16;                             // spinning flat as it flies
-        f.object.rotation.z = Math.sin(t * 5) * 0.12;                  // with a little wobble
+        if (f.bird) { f.object.rotation.set(0, f.yaw ?? 0, Math.sin(t * 9) * 0.18); f.object.userData.update?.(delta, 20); }      // (a parrot flies the way it is going; it does not spin)
+        else {
+          f.object.rotation.y += delta * 16;                             // spinning flat as it flies
+          f.object.rotation.z = Math.sin(t * 5) * 0.12;                  // with a little wobble
+        }
       }
       for (const [id, entry] of balls) {
         const age = (performance.now() - entry.startedAt) / 1000;

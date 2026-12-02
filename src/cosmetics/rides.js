@@ -158,6 +158,20 @@ function leaf({ length, width }) {
   return finish(k, w * 0.07);
 }
 
+// Berri's skis (hers alone, not in the Shop: src/config/dogs.js SKI_SKID): a pair, pink with white tips turned up
+function skis({ length, width }) {
+  const k = kit('RideSkis'), l = length * 1.5, w = Math.max(width * 0.36, 0.06), t = w * 0.22, apart = Math.max(width * 0.5, w * 1.3);
+  const art = painted(128, (ctx, s) => { paint.fill(ctx, s, 0xff5fa2); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, s, s * 0.16); ctx.fillRect(s * 0.42, 0, s * 0.16, s); for (let i = 0; i < 4; i++) { ctx.fillStyle = '#d9142b'; ctx.beginPath(); ctx.arc(s / 2, s * (0.3 + i * 0.18), s * 0.06, 0, Math.PI * 2); ctx.fill(); } }, { wrap: false });
+  const outline = [[0, l / 2], [w * 0.42, l * 0.44], [w / 2, l * 0.3], [w / 2, -l * 0.48], [0, -l / 2], [-w / 2, -l * 0.48], [-w / 2, l * 0.3], [-w * 0.42, l * 0.44]];
+  for (const side of [1, -1]) {
+    const ski = mapOver(slab(outline, t, { bevel: t * 0.35, smooth: true, curve: 16 }), w, l);
+    reshape(ski, (x, y, z) => [x, y, z + Math.max(0, y - l * 0.3) ** 2 * 2.2 / l]);        // (its tip turns up)
+    k.add(ski, shiny(0xffffff, { map: art, roughness: 0.2 }), { turn: [-Math.PI / 2, 0, Math.PI], at: [side * apart / 2, t * 0.9, 0] });
+    k.add(slab([[-w * 0.4, -w * 0.5], [w * 0.4, -w * 0.5], [w * 0.4, w * 0.5], [-w * 0.4, w * 0.5]], t * 0.9, { bevel: t * 0.2 }).rotateX(-Math.PI / 2), plain(0x2a2d36, { roughness: 0.5 }), { at: [side * apart / 2, t * 1.9, 0] });
+  }
+  return finish(k, t * 2.4);
+}
+
 const skate = colour => ({ length, width, size }) => createSkateboard({ length, width, colour, size });
 
 export const RIDES = {
@@ -172,4 +186,5 @@ export const RIDES = {
   ride_bone: bone,
   ride_lid: binLid,
   ride_leaf: leaf,
+  skis,          // (Berri's own)
 };

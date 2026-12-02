@@ -153,6 +153,42 @@ Nothing knocks a dog out of its special: while it lasts, anything thrown, droppe
 Treat Boxes give one of six items (rules and odds in `shared/items.js`): tennis ball, chew toy, golden bone, red frisbee, firework and golden collar. The dog in first place only ever gets a ball or a chew toy. A **tennis ball** bounces off walls and barriers (the server works out its whole route when it is thrown, `ballRoute` in `shared/items.js`): three bounces, and the fourth wall it meets pops it, if it has not hit a dog by then. Treat Road (no barriers) and Frostpeak (no wall data on the server) still fly it straight. The **firework** flies up the road to whoever is in first place, knocks over any dog it passes close to on the way and bursts on the leader. The **golden collar** puts a golden shield round the dog for five seconds: nothing knocks it over except another dog's special. A chew toy stops a frisbee (both are gone), a tennis ball that meets one knocks it off the road (and is spent), and a dog in the middle of its special sweeps aside any toy it touches without being knocked over. Start the server with `FORCE_ITEM=firework` (or `collar`, `frisbee`, `ball`, `toy`, `bone`) to be handed that item at GO and again three seconds after each use.
 
 
+### The four dogs of 2026-12-02: Berri, Blackbeard, Roxy, Revenant
+
+All four are bought in the Shop. Dogs now cost one of three prices (`DOG_PRICE` in `shared/shop.js`): 5,000 for Barney,
+Ziggy, Nacho, Berri and Roxy; 7,500 for Merlin and Blackbeard; 10,000 for Revenant.
+
+| Dog | Special | What it does |
+|---|---|---|
+| **Berri** | Berry Blast | A berry at each of the three dogs nearest in front of her (then behind), knocking them over, and 5 s at 1.4x on a rainbow of berries |
+| **Blackbeard** | Broadside | 8 s aboard his ship at 1.4x; every dog that comes within 15 m is fired at (again after 3 s if it is still there) and knocked over |
+| **Roxy** | Knockout Run | 6 s on her back legs at 1.5x (Casper's upright run); a dog she reaches is knocked out: sent up into the air, spinning (Tom: "make it exaggerated and make them spin on impact") |
+| **Revenant** | Death Grip | Every dog in front of him within 130 m is held in the air for 1.5 s, then hit by his laser; then he steps out of smoke just in front of whoever is 2nd. Never given in 1st or 2nd (`minPlace`) |
+
+The rules are in `shared/specials.js`; the server runs them (`sendVolley`, `broadside`, `punch`, `deathGrip`,
+`stepIntoSecond` in `server/server.js`); how they look is `src/abilities/newDogs.js`.
+
+Also: Blackbeard's red frisbee is his parrot (`look: 'parrot'` on the frisbee: it flies as the frisbee does, and after its
+hit goes straight for one more dog, the nearest it can reach); his ship ends with a plank run out over the bow that he walks
+and hops off; Revenant's step into 2nd is black smoke and ravens (`createRavens`); Berri's berries are football-sized
+strawberries and more of them tumble out behind her through her boost.
+
+The models: `../new_dogs/create_dog2.py` makes Berri, Blackbeard and Roxy (`blender -b -P create_dog2.py -- --dog
+berri|blackbeard|roxy --norender`, under a minute each): an older dog's finished model in a new baked coat (Berri from Rocky,
+made sleeker; Blackbeard from Pablo, his right foreleg turned into a wooden peg; Roxy from Pippa, with a boxer's short broad muzzle and short ears), about 28,000
+triangles. `../new_dogs/create_revenant.py` builds Revenant on Pippa's frame (`blender -b -P create_revenant.py`, about a
+minute, with renders in `new_dogs/revenant/renders/`): a new coat, the flesh of his lower legs cut away and four machine legs
+built in its place (one stiff part to a bone), armour plates lifted off his own skin on his body and the damaged side of his
+head, one pointed ear and one torn stump with a piston, an amber eye and a lit red one, a plated collar: about 59,000
+triangles, and a 30,000 copy (`revenant_lod.glb`, config `modelFar`) that other players' dogs are drawn with. Copy the GLBs
+to `public/models/` after building.
+
+What moves is not in the models but the game's (`gear` in `src/config/dogs.js`, built by `src/cosmetics/gear.js`, put on with
+the dog; a thing from the Shop worn in the same place takes its place): Berri's crown and garland of flowers and strawberries;
+Blackbeard's hat, sash, coat and the green parrot on his shoulder; Roxy's collar, harness and boxing gloves; Revenant's torn
+cloak and the dust, sparks and red light he gives off. Berri drifts on skis (`SKI_SKID`). Blackbeard's ship is a three-masted
+galleon (`createShip` in `src/abilities/newDogs.js`).
+
 ## Computer-controlled dogs
 
 A room of players always races a full grid: computer dogs take every empty place (two players race three of them), and the host chooses only how good they are, on the character select screen. Alone, a player can also have fewer, or none; a single-player game starts with four at Medium. They join when the race starts, on the dogs nobody picked, and leave when the room goes back to the lobby. The race is over when every player is home: computer dogs still running are placed in the order they were in.

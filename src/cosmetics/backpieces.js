@@ -21,7 +21,7 @@ function sheet(w, l, cols, rows, shape = () => 1) {
 }
 
 // ---------- Hero cape: red outside, gold inside, a paw on it; it lifts and ripples the faster the dog goes
-function cape(outer = 0xd3202d, lining = 0xffc531, emblem = 0xffc531) {
+export function cape(outer = 0xd3202d, lining = 0xffc531, emblem = 0xffc531) {
   return () => {
     const k = kit('Cape'), L = 3.3;
     const art = painted(256, (ctx, s) => { paint.fill(ctx, s, outer); paint.grain(ctx, s, 0.05, 3); paint.paw(ctx, s / 2, s * 0.42, s * 0.2, emblem); }, { wrap: false });

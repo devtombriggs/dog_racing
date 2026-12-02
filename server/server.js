@@ -52,7 +52,7 @@ const io = new Server(httpServer, {
   }
 });
 
-const DOGS = ['gsp', 'second_dog', 'black_lab', 'ralph', 'pablo', 'kombu', 'rocky', 'enzo', 'baz_naz', 'jazz', 'casper', 'jimmy', 'ziggy', 'barney', 'merlin', 'nacho'];
+const DOGS = ['gsp', 'second_dog', 'black_lab', 'ralph', 'pablo', 'kombu', 'rocky', 'enzo', 'baz_naz', 'jazz', 'casper', 'jimmy', 'ziggy', 'barney', 'merlin', 'nacho', 'berri', 'blackbeard', 'roxy', 'revenant'];
 const MAX_PLAYERS = RACE_DOGS;
 const LOCAL_SEATS = LOCAL_PLAYERS;       // the most players at one split screen
 const LOBBY_BROWSER = 'lobby-browser';
@@ -391,7 +391,9 @@ function grantItem(room, player) {
   const place = standings.find((entry) => entry.playerId === player.id)?.place ?? 1;
   // the dog's own special: never for the leader, more likely the further back and the longer it has spent there
   // (player.comeback: chargeComebacks; shared/specials.js)
-  const special = specialFor(player.dog) && (ALWAYS_SPECIAL || Math.random() < specialChance(place, standings.length, player.comeback ?? 0));
+  // (a special with a `minPlace` is never given nearer the front than that, whatever else: Revenant's, never in 1st or 2nd)
+  const special = specialFor(player.dog) && place >= (specialFor(player.dog).minPlace ?? 1)
+    && (ALWAYS_SPECIAL || Math.random() < specialChance(place, standings.length, player.comeback ?? 0, specialFor(player.dog)));
   if (special) player.comeback = 0;
   player.item = FORCE_ITEM ?? (special ? SPECIAL_ITEM : rollItem(place, standings.length, Math.random, { noFirework: !fireworkAllowed(room) }));
   if (player.item === 'firework' && !FORCE_ITEM) room.fireworksGiven = (room.fireworksGiven ?? 0) + 1, room.fireworkGivenAt = Date.now();
@@ -517,6 +519,7 @@ function startSpecial(room, player) {
   if (spec.kind === 'sheep') { releaseSheep(room, player); return; }  // (the flock is on its own from here: he just runs on)
   if (spec.kind === 'quake') { earthquake(room, player); return; }    // (one stomp, and it is everyone else's problem)
   if (spec.kind === 'hex') { hexSpell(room, player); return; }        // (the server runs the whole spell: frogs, then the shuffle)
+  if (spec.kind === 'grip') { deathGrip(room, player, spec); return; }   // (and Revenant's: the hold, the laser, the step into 2nd)
   clearTimeout(activeSpecials.get(player)?.timer);
   // (Ralph's rocket paws last longer the further back he is)
   const standings = raceStandings(room), place = standings.find(entry => entry.playerId === player.id)?.place ?? 1;
@@ -529,6 +532,7 @@ function startSpecial(room, player) {
   });
   const started = { playerId: player.id, kind: spec.kind, durationMs, ...(as !== player.dog ? { as } : {}) };
   if (spec.kind === 'flush') started.targets = sendPheasants(room, player);
+  if (spec.kind === 'berries') started.targets = sendVolley(room, player, berryTargets(room, player, spec.berries), 'berry');
   if (spec.fireworks) started.fireworks = dragonFireworks(spec, place, standings.length), dragonFire(room, player, spec, started.fireworks);
   io.to(room.code).emit('specialStarted', started);
   botDrivers.get(player)?.specialStarted();
@@ -798,6 +802,7 @@ function checkSpecialContacts(room, mover) {
   const now = Date.now();
   for (const owner of room.players.values()) {
     const spec = activeSpecials.get(owner)?.spec;
+    if (spec?.cannon && !owner.finished) broadside(room, owner, spec, owner === mover ? [...room.players.values()] : [mover]);
     if (!(spec?.hitRadius || spec?.rope) || owner.finished) continue;
     // (the twins' rope is right across the road wherever they are on it)
     const ropeAt = spec.rope ? { s: roadPlace(room, owner.position).s, y: owner.position[1] } : null;
@@ -806,9 +811,103 @@ function checkSpecialContacts(room, mover) {
       if (ropeAt ? !ropeTrips(spec, ropeAt, { s: roadPlace(room, victim.position).s, y: victim.position[1] }, PICKUP_PATHS[room.mapId].length)
         : !specialTouches(spec, owner.position, owner.rotation, victim.position)) continue;
       io.to(room.code).emit('specialHit', { playerId: owner.id, victim: victim.id });
-      hitPlayer(room, victim, owner.id, SPECIAL_ITEM);
+      if (spec.punch) punch(room, owner, victim, spec.punch); else hitPlayer(room, victim, owner.id, SPECIAL_ITEM);
     }
   }
+}
+
+// ---------------------------------
+// THE FOUR OF 2026-12-02: Berri's berries, Blackbeard's cannon, Roxy's punch, Revenant's grip (shared/specials.js)
+// ---------------------------------
+
+const hittable = (victim, now = Date.now()) => !victim.finished && now >= victim.hitImmuneUntil && !burrowRides.has(victim) && !activeSpecials.has(victim);
+
+// Something fired at each of `victims` that lands a while later and knocks it over, if it can still be hit then (as Pippa's
+// pheasants).  flightMs: the same for all, or left out to go by how far off each is.  Returns [{ id, flightMs }] for the game
+function sendVolley(room, owner, victims, kind, flightMs = null) {
+  return victims.map((victim) => {
+    const ms = flightMs ?? pheasantFlightMs(Math.hypot(victim.position[0] - owner.position[0], victim.position[2] - owner.position[2]));
+    const timer = setTimeout(() => {
+      room.specialTimers.delete(timer);
+      if (rooms.get(room.code) !== room || room.status !== 'racing' || room.players.get(victim.id) !== victim) return;
+      const hit = hittable(victim);
+      io.to(room.code).emit('volleyLanded', { owner: owner.id, playerId: victim.id, hit, kind });
+      if (hit) hitPlayer(room, victim, owner.id, SPECIAL_ITEM);
+    }, ms);
+    room.specialTimers.add(timer);
+    return { id: victim.id, flightMs: ms };
+  });
+}
+
+// Berri's three: the dogs nearest in front of her, nearest first; if there are not three in front, the nearest behind
+function berryTargets(room, owner, count) {
+  const order = raceStandings(room).map(entry => room.players.get(entry.playerId)).filter(dog => dog && !dog.finished);
+  const at = order.indexOf(owner);
+  if (at < 0) return [];
+  return [...order.slice(0, at).reverse(), ...order.slice(at + 1)].slice(0, count);
+}
+
+// Blackbeard's ship: every dog that comes within range of him is fired at, and again if it is still there when the gun is loaded
+function broadside(room, owner, spec, dogs) {
+  const now = Date.now(), fired = (owner.firedAt ??= {});
+  const targets = dogs.filter(victim => victim !== owner && hittable(victim, now) && now - (fired[victim.id] ?? 0) >= spec.cannon.reloadMs
+    && Math.abs(victim.position[1] - owner.position[1]) <= SPECIAL_HIT.clearHeight
+    && Math.hypot(victim.position[0] - owner.position[0], victim.position[2] - owner.position[2]) <= spec.cannon.range);
+  if (!targets.length) return;
+  for (const victim of targets) fired[victim.id] = now;
+  io.to(room.code).emit('volleyFired', { owner: owner.id, kind: 'cannon', targets: sendVolley(room, owner, targets, 'cannon', spec.cannon.flightMs) });
+}
+
+// Roxy's punch: a knock-out like any special's hit, and everyone is told it was a punch, so that the dog is seen sent spinning
+function punch(room, owner, victim, rule) {
+  if (hitPlayer(room, victim, owner.id, SPECIAL_ITEM)) io.to(room.code).emit('punched', { playerId: victim.id, by: owner.id, airMs: rule.airMs });
+}
+
+// Revenant's Death Grip: every dog he can see in front of him is held in the air, the laser knocks them over, and he steps
+// out of a puff of smoke beside whoever is 2nd
+function deathGrip(room, player, spec) {
+  const later = (ms, work) => {
+    const timer = setTimeout(() => { room.specialTimers.delete(timer); if (rooms.get(room.code) === room && room.status === 'racing' && room.players.get(player.id) === player) work(); }, ms);
+    room.specialTimers.add(timer);
+  };
+  const now = Date.now(), rule = spec.grip, order = raceStandings(room).map(entry => room.players.get(entry.playerId)).filter(Boolean);
+  const mine = order.indexOf(player);
+  const seen = order.slice(0, Math.max(0, mine)).filter(victim => !victim.finished && !burrowRides.has(victim) && !flying(victim) && !(now < victim.shieldUntil)
+    && Math.hypot(victim.position[0] - player.position[0], victim.position[2] - player.position[2]) <= rule.sees);
+  for (const victim of seen) {
+    endSpecial(room, victim, 'hit');                                 // (whatever it was doing, it is in his grip now)
+    victim.slowUntil = Math.max(victim.slowUntil ?? 0, now + rule.liftMs); victim.slowSpeed = rule.hold;
+  }
+  io.to(room.code).emit('specialStarted', { playerId: player.id, kind: 'grip', durationMs: spec.durationMs, victims: seen.map(victim => victim.id), liftMs: rule.liftMs, hold: rule.hold });
+  later(rule.liftMs, () => {
+    const hit = seen.filter(victim => room.players.get(victim.id) === victim && !victim.finished && !burrowRides.has(victim));
+    io.to(room.code).emit('gripBlast', { playerId: player.id, victims: hit.map(victim => victim.id) });
+    for (const victim of hit) { victim.hitImmuneUntil = 0; hitPlayer(room, victim, player.id, SPECIAL_ITEM); }
+  });
+  later(rule.liftMs + rule.thenMs, () => { if (!player.finished) stepIntoSecond(room, player, rule.ahead); });
+}
+
+// ...and into 2nd place: put down just in front of the dog that is 2nd now (behind the leader), by the same road a spell or a
+// burrow takes a dog (burrowRides).  Nothing happens if he is 1st or 2nd already, or cannot be moved just now
+function stepIntoSecond(room, caster, ahead) {
+  if (burrowRides.has(caster) || raceStateOf(room, caster)?.launch || raceStateOf(room, caster)?.fall) return;
+  const order = raceStandings(room).map(entry => room.players.get(entry.playerId)).filter(dog => dog && !dog.finished);
+  const place = order.indexOf(caster), second = order[1];
+  if (place < 2 || !second || burrowRides.has(second) || raceStateOf(room, second)?.launch || raceStateOf(room, second)?.fall) return;
+  const route = fireworkRoute(room.mapId), f = forwardOf(second.rotation);
+  // (a few metres on from the dog in 2nd: unless that would put him past the leader)
+  const leader = order[0], gap = Math.hypot(leader.position[0] - second.position[0], leader.position[2] - second.position[2]), on = Math.min(ahead, gap * 0.4);
+  const exit = [second.position[0] + f[0] * on, second.position[1], second.position[2] + f[2] * on];
+  const tunnel = {
+    id: 'spell', kelp: true, spell: true, name: 'Shadow Step', entry: [...caster.position], entryYaw: caster.rotation,
+    exit, exitYaw: second.rotation, exitS: route.sAt(exit), lap: second.lap, checkpoint: second.checkpoint,
+    landed: MAPS[room.mapId].checkpoints.slice(0, second.checkpoint).some(cp => cp.launchLanding),
+    duration: HEX.rideSeconds, boostSeconds: 0, speedMultiplier: 1,
+  };
+  burrowRides.set(caster, { tunnel, startedAt: Date.now() });
+  caster.animation = 'Jump';
+  io.to(room.code).emit('playerBurrowEntered', { playerId: caster.id, tunnelId: tunnel.id, duration: tunnel.duration, spell: true, smoke: true, say: 'SHADOW STEP',
+    tunnel: { id: tunnel.id, name: tunnel.name, entry: tunnel.entry, entryYaw: tunnel.entryYaw, exit: tunnel.exit } });
 }
 
 // ---------------------------------
@@ -832,10 +931,12 @@ function throwFrisbee(room, player) {
   const position = [x + forward[0] * FRISBEE.launchAhead, y + FRISBEE.height, z + forward[2] * FRISBEE.launchAhead];
   const frisbee = {
     id: `frisbee-${room.nextItemId++}`, owner: player.id, target: frisbeeTarget(room, player), firedAt: Date.now(),
+    // (Blackbeard's is his parrot: Tom, 2026-12-02, "instead of frisbee, his parrot flies and comes back, hitting 1 extra person")
+    ...(player.dog === 'blackbeard' ? { look: 'parrot', more: 1 } : {}),
     ...launchFrisbee(fireworkRoute(room.mapId), position, player.rotation)
   };
   room.frisbees.set(frisbee.id, frisbee);
-  io.to(room.code).emit('frisbeeThrown', { id: frisbee.id, owner: frisbee.owner, target: frisbee.target, position: frisbee.position, yaw: frisbee.yaw });
+  io.to(room.code).emit('frisbeeThrown', { id: frisbee.id, owner: frisbee.owner, target: frisbee.target, position: frisbee.position, yaw: frisbee.yaw, ...(frisbee.look ? { look: frisbee.look } : {}) });
   room.frisbeeTimer ??= setInterval(() => tickFrisbees(room), FRISBEE.tickMs);
 }
 
@@ -854,7 +955,12 @@ function tickFrisbees(room) {
       if (target) io.to(room.code).emit('frisbeeTarget', { id: f.id, target: (f.target = target.id) });
     }
     const from = f.position;
-    Object.assign(f, stepFrisbee(f, route, target && !target.finished && !f.lost ? target.position : null, dt));
+    if (f.back) {
+      // the parrot on its way back: straight at the one more dog it is after (no road to follow: it is a bird)
+      if (!target || target.finished) { room.frisbees.delete(f.id); io.to(room.code).emit('frisbeeGone', { id: f.id, position: f.position }); continue; }
+      const d = [target.position[0] - f.position[0], target.position[1] + FRISBEE.height - f.position[1], target.position[2] - f.position[2]], far = Math.hypot(...d) || 1, step = Math.min(far, FRISBEE.speed * dt);
+      f.position = f.position.map((v, k) => v + d[k] / far * step); f.yaw = Math.atan2(d[0], d[2]);
+    } else Object.assign(f, stepFrisbee(f, route, target && !target.finished && !f.lost ? target.position : null, dt));
     // a chew toy in its way stops it: both are gone (drop one behind you to block the frisbee chasing you)
     const toy = [...room.hazards.values()].find(hazard => thrownItemMeetsToy(from, f.position, hazard));
     if (toy) {
@@ -867,9 +973,18 @@ function tickFrisbees(room) {
     // only the dog it is chasing: it flies through anyone else
     const victim = target && !target.finished && now >= target.hitImmuneUntil && frisbeeHits(f.position, target.position) ? target : null;
     if (victim) {
+      // (the parrot: one more dog, the nearest other one it can hit, and then it is done)
+      const next = f.more > 0 ? [...room.players.values()].filter(dog => dog !== victim && dog.id !== f.owner && !dog.finished && now >= dog.hitImmuneUntil && !burrowRides.has(dog))
+        .sort((a, b) => Math.hypot(a.position[0] - f.position[0], a.position[2] - f.position[2]) - Math.hypot(b.position[0] - f.position[0], b.position[2] - f.position[2]))[0] : null;
+      if (!guardedBy(room, victim)) hitPlayer(room, victim, f.owner, 'frisbee');
+      if (next) {
+        f.more = 0; f.back = true; f.firedAt = now; f.target = next.id;
+        io.to(room.code).emit('frisbeeTarget', { id: f.id, target: next.id });
+        moved.push({ id: f.id, position: f.position, yaw: f.yaw });
+        continue;
+      }
       room.frisbees.delete(f.id);
       io.to(room.code).emit('frisbeeHit', { id: f.id, playerId: victim.id, position: f.position });
-      if (!guardedBy(room, victim)) hitPlayer(room, victim, f.owner, 'frisbee');
       continue;
     }
     moved.push({ id: f.id, position: f.position, yaw: f.yaw });
@@ -1011,9 +1126,9 @@ function hitPlayer(room, player, by, item) {
     }
     return false;
   }
-  player.hitImmuneUntil = now + HIT.immuneMs;
-  endSpecial(room, player, 'hit');                               // knocked over: whatever special it was using is lost
   const stunMs = item === SPECIAL_ITEM ? SPECIAL_HIT.stunMs : item === 'toy' ? HIT.toyStunMs : item === 'firework' ? HIT.fireworkStunMs : HIT.ballStunMs;
+  player.hitImmuneUntil = now + stunMs + HIT.immuneMs;           // (safe while it is down, and for a moment after it is up)
+  endSpecial(room, player, 'hit');                               // knocked over: whatever special it was using is lost
   io.to(room.code).emit('playerHit', { playerId: player.id, by, item, stunMs });
   // (knocked over, it drops some of the coins it is carrying: shared/trackCoins.js)
   if (player.coinsHeld > 0) { player.coinsHeld = Math.max(0, player.coinsHeld - TRACK_COINS.lostOnHit); io.to(room.code).emit('trackCoinsLost', { playerId: player.id, held: player.coinsHeld }); }

@@ -16,6 +16,7 @@ import { createGhost } from './ghost.js';
 import { createSpecials } from '../abilities/specials.js';
 import { createQuake } from '../abilities/quake.js';
 import { createFrogs, createPuffs } from '../abilities/shopDogs.js';
+import { createRavens } from '../abilities/newDogs.js';
 import { createMinimap } from '../minimap.js';
 import { formatTime } from '../utils/format.js';
 import { startVerdict } from '../../shared/kartFeel.js';
@@ -101,6 +102,9 @@ export class Race {
     // Merlin's frogs and puffs of magic (shared/specials.js HEX)
     this.frogs = createFrogs({ scene });
     this.puffs = createPuffs({ scene });
+    // Revenant's step into 2nd: black smoke and ravens, where he goes and where he comes out (abilities/newDogs.js)
+    this.ravens = createRavens({ scene });
+    this.shadowSteps = new Set();     // the dogs in the middle of one (player ids)
     // Special abilities: each dog's own move (the server decides when and who is hit; shared/specials.js)
     this.specials = createSpecials({
       scene,
@@ -113,6 +117,7 @@ export class Race {
     });
     this.myItem = null;
     this.squashed = new Map();        // dogs Enzo has just landed on: player id -> when they spring back up
+    this.punched = new Map();         // dogs Roxy has just punched: player id -> { at, ms }: up in the air and spinning for that long
     if (resume) {
       // the race as it stands: boxes and bones already taken, chew toys on the road, what each dog is holding
       for (const id of resume.boxesTaken) this.treatBoxes.setVisible(id, false);
@@ -339,11 +344,12 @@ export class Race {
 
       playerBurrowEntered: (data) => {
         if (data.kelp) this.kelp.burst(data.tunnel.entry);       // the seaweed that takes him
-        if (data.spell) { this.puffs.burst(data.tunnel.entry, 1.3); this.frogs.release(data.playerId); }      // Merlin's shuffle: gone in a puff
+        if (data.smoke) { this.ravens.burst(data.tunnel.entry); this.shadowSteps.add(data.playerId); }
+        else if (data.spell) { this.puffs.burst(data.tunnel.entry, 1.3); this.frogs.release(data.playerId); }      // Merlin's shuffle: gone in a puff
         if (mine(data.playerId)) {
           // (one of Ralph's burrows, or Kombu's kelp, which says where it is itself)
           const tunnel = data.tunnel ?? BURROWS[this.mapId]?.find(t => t.id === data.tunnelId);
-          this.burrowOverlay.textContent = data.spell ? 'HOCUS CROAKUS!' : data.kelp ? 'KELP DIVE' : 'BURROW BOOST';
+          this.burrowOverlay.textContent = data.say ? data.say : data.spell ? 'HOCUS CROAKUS!' : data.kelp ? 'KELP DIVE' : 'BURROW BOOST';
           if (tunnel) local.enteredBurrow(tunnel);
         } else {
           remotes.get(data.playerId)?.hide();
@@ -352,7 +358,8 @@ export class Race {
 
       playerBurrowExited: (data) => {
         if (data.kelp) this.kelp.burst(data.position);            // up he comes
-        if (data.spell) this.puffs.burst(data.position, 1.3);
+        if (this.shadowSteps.delete(data.playerId)) this.ravens.burst(data.position);
+        else if (data.spell) this.puffs.burst(data.position, 1.3);
         playerRespawned({ ...data, rescued: true, penaltySeconds: 0 });
         if (mine(data.playerId)) local.leftBurrow(data);
       },
@@ -480,9 +487,23 @@ export class Race {
       specialStarted: (data) => {
         specials.start(data.playerId, data);
         if (mine(data.playerId)) local.specialStarted(specials.physics(data.playerId));
+        // Revenant's Death Grip: the dogs he can see are held in the air (and can barely move) until his laser lands
+        if (data.kind === 'grip') {
+          specials.grip(data.playerId, data.victims ?? [], (data.liftMs ?? 0) / 1000);
+          if ((data.victims ?? []).includes(this.myId)) local.shaken((data.liftMs ?? 0) / 1000, data.hold ?? 0.05, 'DEATH GRIP!');
+        }
       },
 
       specialHit: ({ playerId }) => specials.hit(playerId),
+      gripBlast: () => specials.gripBlast(),
+      // Blackbeard's cannon (and anything else fired from one dog at others): the server says at whom and how long it flies
+      volleyFired: ({ owner, targets, kind }) => specials.volley(owner, targets ?? [], kind),
+      // Roxy's punch: slowed, not knocked over
+      // Roxy's punch has landed: the dog is sent up into the air, spinning end over end (the knock-down itself is 'playerHit')
+      punched: ({ playerId, airMs = 1100 }) => {
+        specials.punched(playerId);
+        this.punched.set(playerId, { at: performance.now(), ms: airMs });
+      },
       specialEnded: ({ playerId, reason }) => specials.end(playerId, reason),
       pheasantLanded: ({ owner, playerId, hit }) => specials.pheasantLanded(owner, playerId, hit)
     };
@@ -552,6 +573,7 @@ export class Race {
     this.kelp.update(delta);
     this.frogs.update(delta);
     this.puffs.update(delta);
+    this.ravens.update(delta);
     this.sheep.update(delta);
     this.shields.update(delta, id => (id === this.myId ? local : remotes.get(id)));
     local.spinIfStunned();
@@ -560,6 +582,18 @@ export class Race {
       const group = id === this.myId ? local.group : remotes.get(id)?.group, left = until - performance.now();
       if (group) group.scale.set(left > 0 ? 1.25 : 1, left > 0 ? Math.max(0.3, 1 - left / 250) : 1, left > 0 ? 1.25 : 1);
       if (left <= 0) this.squashed.delete(id);
+    }
+
+    // dogs Roxy has punched: thrown up in an arc, tumbling head over heels and twisting, then down again
+    for (const [id, hit] of this.punched) {
+      const avatar = id === this.myId ? local : remotes.get(id), k = (performance.now() - hit.at) / hit.ms;
+      if (avatar?.model) {
+        const over = k >= 1;
+        avatar.model.position.y = over ? 0 : Math.sin(Math.PI * k) * 3.2 / Math.max(avatar.model.scale.y, 1e-3) * avatar.model.scale.y / avatar.config.scale * avatar.config.scale;
+        avatar.model.rotation.x = over ? 0 : -k * Math.PI * 6;
+        avatar.model.rotation.z = over ? 0 : Math.sin(k * Math.PI * 3) * 0.9;
+      }
+      if (k >= 1) this.punched.delete(id);
     }
 
     this.input.update();
@@ -670,7 +704,7 @@ export class Race {
     tickCosmetics(local, delta, local.currentSpeed);
     remotes.forEach(remote => tickCosmetics(remote, delta, remote.speed));
 
-    this.chaseCamera.reach = specials.physics(watched?.id ?? local.id)?.giant ? 1.6 : 1;         // (Nacho's Gigante Mode: back far enough to see all of him)
+    this.chaseCamera.reach = specials.physics(watched?.id ?? local.id)?.giant ? 1.6 : specials.physics(watched?.id ?? local.id)?.camera ?? 1;         // (Nacho's Gigante Mode: back far enough to see all of him)
     this.chaseCamera.update(delta, watched ? false : Boolean(local.launchFlight), !watched && canMove && this.input.lookBack);
     this.quake.shake(this.stage.camera);
     this.stage.render();
@@ -701,6 +735,7 @@ export class Race {
     this.quake.dispose();
     this.frogs.dispose();
     this.puffs.dispose();
+    this.ravens.dispose();
     this.minimap.dispose();
     this.goldenBones.dispose();
     this.local.skid.dispose();

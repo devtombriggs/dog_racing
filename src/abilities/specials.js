@@ -29,6 +29,7 @@ import { createSurfWave } from './wave.js';
 import { createRugbyKit } from './rugby.js';
 import { createDragon } from './dragon.js';
 import { createLightning, createEarCopter } from './shopDogs.js';
+import { createVolleys, createBerryTrail, createShip, createGrip } from './newDogs.js';
 
 const FILES = {
   second_dog: { clips: '/models/specials/meela_zoomies_clips.glb' },
@@ -59,6 +60,8 @@ export function createSpecials({ scene, resolve }) {
   const cache = new Map();
   const entries = new Map();
   let disposed = false;
+  // (the four of 2026-12-02: what flies between dogs, and Revenant's grip, are the race's, not one dog's: newDogs.js)
+  const volleys = createVolleys({ scene }), grip = createGrip({ scene });
 
   const load = url => {
     if (!cache.has(url)) cache.set(url, loader.loadAsync(url).catch(err => { console.warn(`[Specials] ${url} failed to load:`, err); return null; }));
@@ -87,6 +90,7 @@ export function createSpecials({ scene, resolve }) {
     if (e.state?.kind === 'rugby') { e.rugby?.off(); if (e.model) e.model.rotation.y = 0; }      // Casper's shirt comes off (the ball has gone)
     if (e.state?.kind === 'dragon') { e.dragon?.hide(); if (e.model) e.model.visible = true; }      // Jimmy is himself again
     if (e.state?.kind === 'hex' && e.model) e.model.rotation.y = 0;
+    e.ship?.setActive(false); e.berries?.setActive(false);
     if (e.state?.kind === 'giant' && e.model) e.model.scale.setScalar(e.size);
     if (e.own) e.spec = e.own;               // (Merlin: his own again)
     e.lightning?.setActive(false); e.copter?.setActive(false);
@@ -146,6 +150,8 @@ export function createSpecials({ scene, resolve }) {
       if (files.clips) load(files.clips).then(g => { if (g && entries.get(id) === e) for (const c of g.animations) e.clips[c.name] = c; });
       if (files.bird) load(files.bird).then(g => { if (g && entries.get(id) === e) e.birdGltf = g; });
       if (files.team) load(files.team).then(g => { if (g && entries.get(id) === e) e.teamGltf = g; });
+      // (Roxy runs as Casper does in his special, up on her back legs: his clip, only the turning of each bone)
+      if (spec.kind === 'boxer') load('/models/casper.glb').then((g) => { if (g && entries.get(id) === e) for (const c of g.animations) if (/^RugbyRun/.test(c.name) && !e.clips[c.name]) e.clips[c.name] = turnsOnly(c); });
       if (spec.kind === 'rugby' && model) e.rugby = createRugbyKit({ scene, model, shirt: dogId === 'casper' });     // (straight away: it hides the back of his shirt until he needs it)
     },
 
@@ -154,6 +160,7 @@ export function createSpecials({ scene, resolve }) {
       if (!e) return;
       hideTeam(e);
       if (e.state) release(e);
+      e.ship?.dispose(); e.berries?.dispose();
       e.jets?.dispose(); e.whirl?.dispose(); e.wave?.dispose(); e.flock?.dispose(); e.dragon?.dispose(); e.rugby?.dispose(); e.lightning?.dispose(); e.copter?.dispose();
       entries.delete(id);
     },
@@ -208,6 +215,20 @@ export function createSpecials({ scene, resolve }) {
         e.dragon ??= createDragon({ scene });
         e.dragon.show(e.group);
         if (e.model) e.model.visible = false;
+      } else if (kind === 'berries') {
+        // Berri: a berry at each of the dogs the server names, and a rainbow of them behind her while her boost lasts
+        e.berries ??= createBerryTrail({ scene });
+        e.berries.setActive(true);
+        for (const target of targets) volleys.fire(e.group, resolve(target.id), target.flightMs / 1000, 'berry');
+      } else if (kind === 'ship') {
+        // Blackbeard: aboard his ship (he runs on inside its hull); the server says who his cannon fires at (volley below)
+        e.ship ??= createShip({ group: e.group, size: e.size });
+        e.ship.setActive(true);
+      } else if (kind === 'boxer') {
+        // Roxy: up on her back legs and away, gloves up (Casper's upright run)
+        playClip(e, 'RugbyRun', { loop: true, fade: 0.15, rate: RUGBY.runRate });
+      } else if (kind === 'grip') {
+        e.state.spun = false;        // (Revenant: the server does it all; `grip` below draws it)
       } else if (kind === 'flush') {
         // her bark, over whichever stride she is in
         const stride = e.getAction()?.getClip().name === 'Run' ? 'PheasantFlushRun' : 'PheasantFlushSprint';
@@ -222,6 +243,12 @@ export function createSpecials({ scene, resolve }) {
       if (s.kind === 'zoomies' && s.phase === 'spin') { playClip(e, 'ZoomiesHit', { fade: 0.06 }); e.whirl.burst(); s.phase = 'hit'; s.hitLeft = ZOOMIES.hit; }
       if (s.kind === 'wave' && s.phase === 'surf') { playClip(e, 'WaveHit', { fade: 0.06 }); e.wave.burst(); s.phase = 'hit'; s.hitLeft = WAVE.hit; }
     },
+
+    // The four of 2026-12-02 (the server's 'volleyFired', 'punched', 'specialStarted' for a grip, and 'gripBlast')
+    volley(ownerId, targets, kind) { const e = entries.get(ownerId); if (e) for (const target of targets) volleys.fire(e.group, resolve(target.id), target.flightMs / 1000, kind); },
+    punched(victimId) { volleys.pop(resolve(victimId), 'cannon'); },
+    grip(ownerId, victimIds, seconds) { grip.start(resolve(ownerId), victimIds.map(id => ({ group: resolve(id), model: entries.get(id)?.model ?? null })), seconds); },
+    gripBlast() { grip.blast(); },
 
     pheasantLanded(ownerId, victimId, hit) {
       entries.get(ownerId)?.flock?.strike(victimId, hit);
@@ -240,6 +267,8 @@ export function createSpecials({ scene, resolve }) {
       else if (s.kind === 'zoomies') { s.endFor = playClip(e, 'ZoomiesEnd', { fade: 0.06, rate: ZOOMIES.endRate }) ? ZOOMIES.end / ZOOMIES.endRate : 0; }
       else if (s.kind === 'rugby') { e.rugby?.pass(); s.endFor = playClip(e, 'Jump', { fade: 0.1, rate: RUGBY.diveRate }) ? RUGBY.dive : 0; }      // the ball is away (the server flies it), and he dives back on to all fours
       else if (s.kind === 'giant') s.endFor = GIANT.shrink;
+      else if (s.kind === 'ship') { e.ship?.setActive(false); s.endFor = 1.4; }                // the plank: along it and off the end (the hop is in update)
+      else if (s.kind === 'boxer') { s.endFor = playClip(e, 'Jump', { fade: 0.1, rate: RUGBY.diveRate }) ? RUGBY.dive : 0; }      // back down on to all fours
       else if (s.kind === 'wave') { s.endFor = playClip(e, 'WaveEnd', { fade: 0.06, rate: WAVE.endRate }) ? WAVE.end / WAVE.endRate : 0; }
     },
 
@@ -250,6 +279,8 @@ export function createSpecials({ scene, resolve }) {
           s.t += delta;
           if (s.phase === 'end') {
             if (s.kind === 'giant' && e.model) e.model.scale.setScalar(e.size * (1 + (s.grown - 1) * Math.max(0, 1 - s.t / GIANT.shrink)));
+            // (Blackbeard, at the end of his plank: a hop off it)
+            if (s.kind === 'ship' && !s.hopped && s.t >= 0.85) { s.hopped = true; playClip(e, 'Jump', { fade: 0.1, rate: 1.5 }); }
             if (s.t >= (s.endFor ?? 0)) { hideTeam(e); release(e); }
           } else if (s.kind === 'sled') {
             if (!e.team && e.teamGltf) { showTeam(e); teamClip(e, 'SledBoost', true); s.phase = 'boost'; }   // the team loaded late
@@ -285,6 +316,8 @@ export function createSpecials({ scene, resolve }) {
               s.spun = k >= 1;
             }
             if (s.t >= s.duration) release(e);
+          } else if (s.kind === 'grip') {
+            if (s.t >= s.duration) release(e);
           } else if (s.kind === 'dragon') {
             if (e.model) e.model.visible = false;
           } else if (s.kind === 'flush') {
@@ -310,12 +343,15 @@ export function createSpecials({ scene, resolve }) {
         e.lightning?.update(delta, e.group);
         e.copter?.update(delta);
         e.rugby?.update(e.group);
+        e.ship?.update(delta);
+        e.berries?.update(delta, e.group);
       }
+      volleys.update(delta); grip.update(delta);
     },
 
     physics(id) {
       const s = entries.get(id)?.state;
-      return s?.active && s.kind !== 'flush' && s.kind !== 'hex' ? entries.get(id).spec : null;
+      return s?.active && s.kind !== 'flush' && s.kind !== 'hex' && s.kind !== 'grip' ? entries.get(id).spec : null;
     },
     animating(id) { return entries.get(id)?.override ?? false; },
     busy(id) { return Boolean(entries.get(id)?.state); },
@@ -324,6 +360,7 @@ export function createSpecials({ scene, resolve }) {
       if (disposed) return;
       disposed = true;
       for (const id of [...entries.keys()]) this.unregister(id);
+      volleys.dispose(); grip.dispose();
       cache.clear();
     },
   };

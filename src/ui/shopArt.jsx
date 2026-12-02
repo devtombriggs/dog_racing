@@ -11,6 +11,14 @@ export const Coins = ({ amount, className = '' }) => (
   <span className={`zr-coins ${className}`}><Coin /><b>{Number(amount ?? 0).toLocaleString('en-GB')}</b><span className="zr-sr"> coins</span></span>
 );
 
+/** The switch at the top of the Shop and the Garage: the same place on both, so going between them is one press (at: 'shop' | 'garage') */
+export const ShopSwitch = ({ session, at }) => (
+  <div className="zr-switch" role="group" aria-label="Shop or Garage">
+    <button className={`zr-switch__side${at === 'shop' ? ' zr-switch__side--on' : ''}`} aria-pressed={at === 'shop'} onClick={() => { if (at !== 'shop') session.openShop(); }}>Shop<small>Buy</small></button>
+    <button className={`zr-switch__side${at === 'garage' ? ' zr-switch__side--on' : ''}`} aria-pressed={at === 'garage'} onClick={() => { if (at !== 'garage') session.openGarage(); }}>Garage<small>Dress your dogs</small></button>
+  </div>
+);
+
 const portrait = dogId => DOGS[dogId]?.portrait.replace(/\.png.*$/, '.webp');
 
 /** The picture of something from the shop: a dog's portrait for a character; for anything worn, the thing itself (cosmetics/thumbs.js) */

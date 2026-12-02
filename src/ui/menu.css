@@ -977,3 +977,13 @@ html[data-pad] .zr-btn:focus, html[data-pad] .zr-iconbtn:focus { transform: scal
 .zr-couch__who .zr-link { color: #ffb4b4; text-decoration: none; font-weight: 800; }
 .zr-tile__tags--here { top: auto; bottom: 22%; }
 .zr-tile__tags--here span { font-size: 13px; padding: 2px 8px; box-shadow: 0 0 0 2px #fff; }
+
+/* ---------- the Shop | Garage switch at the top of both (2026-12-02: going between them was a button in the footer) */
+.zr-switch { display: inline-flex; padding: 4px; border-radius: 999px; background: #14224f; border: 3px solid #ffffff55; }
+.zr-switch__side { display: inline-flex; flex-direction: column; align-items: center; min-width: 132px; padding: 6px 22px 7px; border: 0; border-radius: 999px; background: none; color: #c4d3f5; font: 400 24px/1 var(--zr-display); letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; }
+.zr-switch__side small { margin-top: 3px; font: 700 10px/1 var(--zr-text); letter-spacing: 0.08em; }
+.zr-switch__side:hover { color: #fff; }
+.zr-switch__side:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.zr-switch__side--on { background: var(--zr-yellow); color: var(--zr-navy); box-shadow: 0 3px 0 #b86a00; cursor: default; }
+.zr-switch__side--on:hover { color: var(--zr-navy); }
+@media (max-height: 560px) { .zr-switch__side { min-width: 96px; padding: 4px 14px 5px; font-size: 18px; } .zr-switch__side small { display: none; } }

@@ -39,6 +39,10 @@ const SPECIAL_WORDS = {
   barney: 'His ears spin like rotor blades and he flies over everyone, and nothing can hit him',
   merlin: 'A wizard’s luck: each special he is given is his own or that of a dog in the race with him. His own turns every other dog into a hopping frog, then shuffles the field and lands him in 2nd',
   jimmy: 'Turns into a dragon, much faster, and fires up to five fireworks at the leader: more the further back he is',
+  berri: 'A berry each for the three dogs nearest her, knocking them over, and five seconds of berry-powered speed',
+  blackbeard: 'Eight seconds aboard his ship, faster, firing a cannon at every dog that comes in range',
+  roxy: 'Six seconds flat out on her back legs: any dog she reaches gets a punch that slows it right down',
+  revenant: 'Every dog he can see ahead is lifted into the air and hit with a laser, then he steps out of smoke in 2nd. Never from 1st or 2nd',
   black_lab: 'Rides her own wave for five seconds: the fastest of the lot, but it steers itself',
 };
 

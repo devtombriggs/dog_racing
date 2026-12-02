@@ -53,7 +53,10 @@ test('the shop\'s prices: silly things to wear are cheap, skins dearer, characte
   for (const item of SHOP_ITEMS.filter(each => each.kind === 'accessory')) assert.ok(RARITY[item.rarity], `${item.id} has a rarity`);
   assert.equal(SHOP_ITEM.hat_santa.slot, 'head'); assert.equal(SHOP_ITEM.hat_santa.dogs, undefined, 'the Santa hat fits every dog');
   assert.deepEqual(SHOP_ITEM.coat_pippa.dogs, ['gsp']); assert.equal(SHOP_ITEM.coat_pippa.slot, 'body');
-  assert.deepEqual(LOCKED_DOGS, { ziggy: 'dog_ziggy', barney: 'dog_barney', merlin: 'dog_merlin', nacho: 'dog_nacho' });         // (Jimmy was the first; he is free again)
+  assert.deepEqual(Object.keys(LOCKED_DOGS).sort(), ['barney', 'berri', 'blackbeard', 'merlin', 'nacho', 'revenant', 'roxy', 'ziggy']);
+  // (Tom, 2026-12-02: three tiers.  Barney, Ziggy, Nacho, Berri and Roxy the same; Blackbeard and Merlin more; Revenant most)
+  const cost = dog => SHOP_ITEM[`dog_${dog}`].price;
+  assert.ok(new Set(['barney', 'ziggy', 'nacho', 'berri', 'roxy'].map(cost)).size === 1 && cost('blackbeard') === cost('merlin') && cost('merlin') > cost('roxy') && cost('revenant') > cost('merlin'));         // (Jimmy was the first; he is free again)
   assert.ok(dogUnlocked('jimmy', []));
   assert.equal(new Set(SHOP_ITEMS.map(item => item.id)).size, SHOP_ITEMS.length);
   for (const item of SHOP_ITEMS) { assert.ok(item.price > 0 && item.name && item.blurb); if (item.kind === 'accessory') assert.ok(SLOTS[item.slot]); }

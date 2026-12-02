@@ -23,6 +23,14 @@ export const DOG_STATS = {
   ziggy: { speed: 9, acceleration: 7, agility: 6, swimming: 3, drift: 4.5 },          // the whippet: nearly Meela's speed, quicker off the mark, and no swimmer
   barney: { speed: 6.5, acceleration: 10, agility: 9, swimming: 4.5, drift: 9.5 },      // the basset hound: Ralph, a shade better ("similar stats to ralph just slightly better")
   merlin: { speed: 7.5, acceleration: 8, agility: 9, swimming: 5, drift: 8 },
+  // The four of 2026-12-02 (Tom: "4 new dogs to do, these are unlock only").  From their sheets, on the game's scale; like the
+  // other Shop dogs, none is better than the free dogs, only different.  (My numbers: Tom has not seen them)
+  // Berri (Tom, 2026-12-02: "have her good at drifting"): Drift 9, with the best of them (only Ralph and Barney, the slowest
+  // dogs, are rated higher), and Speed 7 as on her sheet: the game's rule is that no faster dog out-drifts a slower one
+  berri: { speed: 7, acceleration: 8, agility: 9, swimming: 7, drift: 9 },
+  blackbeard: { speed: 8, acceleration: 8, agility: 9, swimming: 6.5, drift: 7 },      // the pirate Schipperke: small, fast, at home on the water
+  roxy: { speed: 7.5, acceleration: 8.5, agility: 7, swimming: 4, drift: 7.5 },        // the boxer: power off the line, not the tightest turner
+  revenant: { speed: 8.5, acceleration: 9, agility: 8, swimming: 3, drift: 6.5 },        // the cyber Dobermann: the dearest dog; fast and sharp, sinks like a machine
   nacho: { speed: 7, acceleration: 10, agility: 10, swimming: 3, drift: 9 },            // the chihuahua: his sheet's 6 / 10 / 10; Pablo's pace and drift, and no swimmer           // the Brussels griffon: his card's 7 / 8 / 9, with Jazz's speed
   jimmy: { speed: 5.5, acceleration: 9, agility: 8.5, swimming: 4, drift: 10, downhill: 10 },   // the Chinese crested in his wheel cart: the slowest dog (under Ralph all round), but Meela's speed downhill
 };
@@ -33,10 +41,11 @@ export const DOG_STATS_SHOWN = { second_dog: { speed: 10 } };
 export const shownStat = (dogId, key) => DOG_STATS_SHOWN[dogId]?.[key] ?? DOG_STATS[dogId]?.[key];
 
 export const DOG_NAMES = { gsp: 'Pippa', second_dog: 'Meela', black_lab: 'Poppy', pablo: 'Pablo', ralph: 'Ralph', kombu: 'Kombu', rocky: 'Rocky', enzo: 'Enzo', baz_naz: 'Baz & Naz', jazz: 'Jazz', casper: 'Casper', jimmy: 'Jimmy',
-  ziggy: 'Ziggy', barney: 'Barney', merlin: 'Merlin', nacho: 'Nacho' };          // (the Shop's three: names of mine, Tom to change if he likes)
+  ziggy: 'Ziggy', barney: 'Barney', merlin: 'Merlin', nacho: 'Nacho',
+  berri: 'Berri', blackbeard: 'Blackbeard', roxy: 'Roxy', revenant: 'Revenant' };          // (the Shop's three: names of mine, Tom to change if he likes)
 
 // A short-legged dog changes stride (walk, trot, run, sprint) at lower speeds: its share of the big dogs' speeds
-export const DOG_STRIDE_BANDS = { pablo: 0.7, ralph: 0.5, baz_naz: 0.6, casper: 0.7, jimmy: 0.62, barney: 0.55, merlin: 0.5, nacho: 0.45, ziggy: 0.75 };
+export const DOG_STRIDE_BANDS = { pablo: 0.7, ralph: 0.5, baz_naz: 0.6, casper: 0.7, jimmy: 0.62, barney: 0.55, merlin: 0.5, nacho: 0.45, ziggy: 0.75, blackbeard: 0.7 };
 
 // Every point above or below 7 changes the handling by the share given here.  Raise a share to make
 // the dogs feel more different.

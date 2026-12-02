@@ -10,7 +10,7 @@
 //   a rare one                     700            about a dozen
 //   an epic one                    1,500          about thirty
 //   a legendary one                3,000          about fifty-five
-//   a character                    5,000          about ninety races
+//   a character                    5,000 to 10,000   ninety races and up (DOG_PRICE: three tiers)
 // That is the shape other racing games use: Mario Kart Tour sold ordinary pieces at 500 to 800 coins and its best at 10,000 to
 // 12,000, with a few hundred coins to be had from a good race.  The numbers are all here, to be changed in one place.
 
@@ -48,10 +48,15 @@ export const RARITY = {
   legendary: { name: 'Legendary', price: 3000 },
 };
 
-// Who cannot wear what: Merlin has a hat and a robe of his own; Jimmy wears his suit and pulls his cart; Enzo slides on his
+// Who cannot wear what (Blackbeard and Revenant wear their own on head and back, which a thing from the Shop takes the place
+// of: src/config/dogs.js `gear`): Merlin has a hat and a robe of his own; Jimmy wears his suit and pulls his cart; Enzo slides on his
 // belly, the twins ride each other and Jimmy has his wheels, so none of those three has any use for something to skid on
-const NO_HAT = ['merlin'], NO_COAT = ['merlin', 'jimmy'], NO_RIDE = ['enzo', 'baz_naz', 'jimmy'];
+const NO_HAT = ['merlin'], NO_COAT = ['merlin', 'jimmy', 'revenant'], NO_RIDE = ['enzo', 'baz_naz', 'jimmy'];
 const worn = (slot, rarity, notDogs) => (id, name, blurb, extra = {}) => ({ id, kind: 'accessory', slot, rarity, name, blurb, price: RARITY[rarity].price, ...(notDogs ? { notDogs } : {}), ...extra });
+/** What a dog costs, by its tier */
+export const DOG_PRICE = { standard: 5000, rare: 7500, legend: 10000 };
+const DOG_TITLE = { ziggy: 'Ziggy', barney: 'Barney', nacho: 'Nacho', berri: 'Berri', roxy: 'Roxy', merlin: 'Merlin', blackbeard: 'Blackbeard', revenant: 'Revenant' };
+const dogItem = (dog, tier, blurb) => ({ id: `dog_${dog}`, kind: 'character', dog, tier, name: DOG_TITLE[dog], blurb, price: DOG_PRICE[tier] });
 const hat = rarity => worn('head', rarity, NO_HAT), neck = rarity => worn('neck', rarity), back = rarity => worn('back', rarity);
 const coat = rarity => worn('body', rarity, NO_COAT), ride = rarity => worn('ride', rarity, NO_RIDE), trail = rarity => worn('trail', rarity);
 
@@ -155,11 +160,16 @@ export const SHOP_ITEMS = [
   trail('epic')('trail_notes', 'Music Trail', 'A trail of notes.'),
   trail('epic')('trail_confetti', 'Confetti Trail', 'A party wherever you skid.'),
   trail('legendary')('trail_rainbow', 'Rainbow Sparks', 'Every colour at once.'),
-  // (the characters: Tom, 2026-11-26.  Jimmy was the first, while there was nobody else; he is free again)
-  { id: 'dog_ziggy', kind: 'character', dog: 'ziggy', name: 'Ziggy', blurb: 'The whippet. Lightning Run: for a few seconds she is faster than anything on four legs.', price: 5000 },
-  { id: 'dog_barney', kind: 'character', dog: 'barney', name: 'Barney', blurb: 'The basset hound. Ear-copter: his ears spin and he flies over everyone.', price: 5000 },
-  { id: 'dog_merlin', kind: 'character', dog: 'merlin', name: 'Merlin', blurb: 'The Brussels griffon wizard. Every special he is given is that of a dog in the race with him, or his own Hocus Croakus.', price: 5000 },
-  { id: 'dog_nacho', kind: 'character', dog: 'nacho', name: 'Nacho', blurb: 'The chihuahua. Gigante Mode: he grows as big as a horse and flattens whoever is in his way. Fits down Ralph’s burrows.', price: 5000 },
+  // The dogs to unlock (Tom, 2026-11-26; the tiers, 2026-12-02: "Barney, Ziggy, Nacho, Berri, Roxy same price. Blackbeard and
+  // Merlin more expensive, Revenant most expensive").  DOG_PRICE below has the three prices
+  dogItem('ziggy', 'standard', 'The whippet. Lightning Run: for a few seconds she is faster than anything on four legs.'),
+  dogItem('barney', 'standard', 'The basset hound. Ear-copter: his ears spin and he flies over everyone.'),
+  dogItem('nacho', 'standard', 'The chihuahua. Gigante Mode: he grows as big as a horse and flattens whoever is in his way. Fits down Ralph’s burrows.'),
+  dogItem('berri', 'standard', 'The berry racer. Berry Blast: a berry each for the three dogs nearest her, and she is away on a rainbow of them.'),
+  dogItem('roxy', 'standard', 'The boxer. Knockout Run: up on her back legs and flat out, and any dog she reaches gets a punch that slows it right down.'),
+  dogItem('merlin', 'rare', 'The Brussels griffon wizard. Every special he is given is that of a dog in the race with him, or his own Hocus Croakus.'),
+  dogItem('blackbeard', 'rare', 'The pirate Schipperke. Broadside: he sails his ship up the road, faster, firing a cannon at every dog that comes in range.'),
+  dogItem('revenant', 'legend', 'The cyber Dobermann. Death Grip: every dog he can see ahead is lifted into the air and hit with a laser, and he steps out of a puff of smoke in 2nd. Never from 1st or 2nd.'),
 ];
 for (const item of SHOP_ITEMS) if (item.notDogs === undefined) delete item.notDogs;
 export const SHOP_ITEM = Object.fromEntries(SHOP_ITEMS.map(item => [item.id, item]));

@@ -4,7 +4,7 @@ import { SHOP_ITEMS, SLOTS, RARITY, dogUnlocked, fitsDog, cosmeticsFor } from '.
 import { account } from '../session/account.js';
 import { sfx } from '../audio/sfx.js';
 import { useAccount } from './useAccount.js';
-import { Coins, ItemArt } from './shopArt.jsx';
+import { Coins, ItemArt, ShopSwitch } from './shopArt.jsx';
 import { DogPreview } from './DogPreview.jsx';
 
 // The Garage (Tom, 2026-11-26: "a dog garage or something where you can equip what you've just bought"): pick a dog, see it,
@@ -20,7 +20,9 @@ export function GarageScreen({ session, state }) {
   const owned = wallet?.owned ?? [], equipped = wallet?.equipped ?? {}, coins = wallet?.coins ?? 0;
   const dogs = DOG_IDS.filter(id => dogUnlocked(id, owned));
   const [dog, setDog] = useState(() => (dogs.includes(state.garageDog) ? state.garageDog : dogs.includes('gsp') ? 'gsp' : dogs[0]));
-  const [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [slot, setSlot] = useState('head'), [trying, setTrying] = useState(null);
+  const [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [slot, setSlotNow] = useState(SLOTS[state.shopTab] ? state.shopTab : 'head'), [trying, setTrying] = useState(null);
+  // (the Shop opens on the same kind of thing: session.state.shopTab)
+  const setSlot = (id) => { setSlotNow(id); session.set({ shopTab: id }); };
   useEffect(() => { account.refresh(); }, []);
 
   const wearing = cosmeticsFor(dog, owned, equipped);
@@ -43,14 +45,14 @@ export function GarageScreen({ session, state }) {
     <div className="zr-page">
       <div className="zr-card zr-garage">
         <header className="zr-shop__head">
-          <h1>Garage</h1>
+          <ShopSwitch session={session} at="garage" />
           {user ? <Coins amount={coins} className="zr-coins--purse" /> : null}
         </header>
         {problem && <p className="zr-shop__problem" role="alert">{problem}</p>}
         <div className="zr-garage__body">
           <div className="zr-garage__dogs" role="group" aria-label="Choose a dog">
             {dogs.map(id => (
-              <button key={id} className={`zr-garage__dog${id === dog ? ' zr-garage__dog--on' : ''}`} aria-pressed={id === dog} onClick={() => { setDog(id); setProblem(''); }} title={DOGS[id].displayName}>
+              <button key={id} className={`zr-garage__dog${id === dog ? ' zr-garage__dog--on' : ''}`} aria-pressed={id === dog} onClick={() => { setDog(id); setProblem(''); session.set({ garageDog: id }); }} title={DOGS[id].displayName}>
                 <img src={portrait(id)} alt={DOGS[id].displayName} draggable="false" />
               </button>
             ))}
@@ -96,8 +98,7 @@ export function GarageScreen({ session, state }) {
           </div>
         </div>
         <footer className="zr-shop__foot">
-          <button className="zr-btn zr-btn--quiet" data-pad-back="" onClick={session.backToMenu}>← Back</button>
-          <button className="zr-btn zr-btn--yellow" data-pad-first="" onClick={session.openShop}>Shop</button>
+          <button className="zr-btn zr-btn--quiet" data-pad-back="" data-pad-first="" onClick={session.backToMenu}>← Back</button>
         </footer>
       </div>
     </div>

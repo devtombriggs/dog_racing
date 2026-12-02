@@ -39,8 +39,8 @@ function bell() {
 }
 
 // ---------- Bandana: a red neckerchief with white spots, the point hanging at the chest, knotted behind
-function bandana(colour = 0xd62828, spots = 0xffffff) {
-  return () => {
+function bandana(colour0 = 0xd62828, spots0 = 0xffffff) {
+  return (colour = colour0, spots = spots0) => {
     const k = kit('Bandana');
     const print = painted(256, (ctx, s) => { paint.fill(ctx, s, colour); paint.dots(ctx, s, spots, { count: 7, radius: 0.035 }); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 7; ctx.strokeRect(6, 6, s - 12, s - 12); paint.grain(ctx, s, 0.06, 8); }, { repeat: [1, 1] });
     const fabric = flatCloth(0xffffff, { map: print, side: THREE.DoubleSide });

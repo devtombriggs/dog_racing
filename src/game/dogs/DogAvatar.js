@@ -28,7 +28,8 @@ export class DogAvatar {
   // wanted(): false once the dog is no longer needed (the race was left, the player has gone)
   load(loader, { castShadow, wanted, onLoaded, onError }) {
     loader.load(
-      this.config.model,
+      // (a dog with a thinned copy of its model, config.modelFar, is drawn with that when it is another player's: RemoteDog)
+      (this.far && this.config.modelFar) || this.config.model,
       (gltf) => {
         if (!wanted()) return;
 

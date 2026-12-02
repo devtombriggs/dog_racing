@@ -20,6 +20,8 @@ import { COATS, makeCoat, coatSample } from './coats.js';
 import { RIDES } from './rides.js';
 import { TRAILS } from './trails.js';
 import { SKINS } from './skins.js';
+import { GEAR_HATS, GEAR_NECK, GEAR_BACK, GEAR_COATS, boxingGlove, revenantFx } from './gear.js';
+import { DOGS } from '../config/dogs.js';
 import { pawStance } from '../game/dogs/animation.js';
 
 // by dog: how much of the measured size a thing is made (head: hats; neck; back)
@@ -91,7 +93,7 @@ function measureHead(model) {
 }
 
 function putOnHat(avatar, id) {
-  const spec = HATS[id], head = avatar.bones.head, at = spec && head ? measureHead(avatar.model) : null;
+  const spec = HATS[id] ?? GEAR_HATS[id], head = avatar.bones.head, at = spec && head ? measureHead(avatar.model) : null;
   if (!at) return null;
   const hat = spec.build(), size = at.wide * spec.wide * (FIT[avatar.dogId]?.head ?? 1);
   const inModel = new THREE.Matrix4().compose(new THREE.Vector3(at.x, at.y - size * spec.sink, at.z - size * (spec.back ?? 0)), new THREE.Quaternion().setFromEuler(new THREE.Euler(spec.tilt, 0, 0)), new THREE.Vector3(size, size, size));
@@ -122,7 +124,7 @@ function measureNeck(model, bones) {
 }
 
 function putOnNeck(avatar, id) {
-  const spec = NECKWEAR[id], bone = avatar.bones.neck2 ?? avatar.bones.neck1, at = spec && bone ? measureNeck(avatar.model, avatar.bones) : null;
+  const spec = NECKWEAR[id] ?? GEAR_NECK[id], bone = avatar.bones.neck2 ?? avatar.bones.neck1, at = spec && bone ? measureNeck(avatar.model, avatar.bones) : null;
   if (!at) return null;
   const thing = spec.build(), size = at.radius * (spec.snug ?? 1) * (FIT[avatar.dogId]?.neck ?? 1);
   const side = new THREE.Vector3().crossVectors(at.axis, at.throat).normalize();
@@ -145,7 +147,7 @@ function measureBack(model, bones) {
 }
 
 function putOnBack(avatar, id) {
-  const spec = BACKPIECES[id], bone = avatar.bones.chest, at = spec && bone ? measureBack(avatar.model, avatar.bones) : null;
+  const spec = BACKPIECES[id] ?? GEAR_BACK[id], bone = avatar.bones.chest, at = spec && bone ? measureBack(avatar.model, avatar.bones) : null;
   if (!at) return null;
   const thing = spec.build(), size = at.wide * (spec.size ?? 1) * (FIT[avatar.dogId]?.back ?? 1);
   thing.name = `Cosmetic_${id}`;
@@ -154,7 +156,7 @@ function putOnBack(avatar, id) {
 
 // ---------- body
 function putOnCoat(avatar, id) {
-  const spec = COATS[id], mesh = spec ? bodyMesh(avatar.model, 'chest') : null;
+  const spec = COATS[id] ?? GEAR_COATS[id], mesh = spec ? bodyMesh(avatar.model, 'chest') : null;
   if (!mesh) return null;
   // (where the neck starts and the tail starts, as the skin was made: the coat runs from one to the other)
   const restZ = (name) => { const k = mesh.skeleton.bones.findIndex(bone => bone.name === name); return k < 0 ? null : new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(mesh.skeleton.boneInverses[k]).invert()).z; };
@@ -196,7 +198,32 @@ function putOnSkin(avatar, id) {
   return { dispose: () => { mesh.material.dispose(); picture.dispose(); mesh.material = own; } };
 }
 
-const PUT_ON = { skin: putOnSkin, head: putOnHat, neck: putOnNeck, back: putOnBack, body: putOnCoat, ride: putOnRide, trail: putOnTrail };
+// ---------- on its front paws (Roxy's boxing gloves: only a dog's own gear goes here)
+function putOnPaws(avatar, id) {
+  if (id !== 'gear_boxing_gloves') return null;
+  const made = [];
+  for (const [name, side] of [['pawL', 1], ['pawR', -1]]) {
+    const bone = avatar.bones[name], points = bone ? skinOf(avatar.model, [name], 0.5) : [];
+    if (points.length < 6) continue;
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1]), zs = points.map(p => p[2]);
+    const wide = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...zs) - Math.min(...zs)) * 0.7) * 1.6;
+    const glove = boxingGlove(side);
+    glove.name = `Cosmetic_${id}`;
+    made.push(fixTo(bone, avatar.model, glove, new THREE.Matrix4().compose(
+      new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, Math.min(...ys) - wide * 0.12, (Math.min(...zs) + Math.max(...zs)) / 2), new THREE.Quaternion(), new THREE.Vector3(wide, wide, wide))));
+  }
+  return made.length ? { dispose: () => made.forEach(each => each.dispose()) } : null;
+}
+
+// ---------- what a dog gives off (Revenant's dust, sparks and red light: only a dog's own gear goes here)
+function putOnFx(avatar, id) {
+  if (id !== 'gear_revenant_fx') return null;
+  const fx = revenantFx();
+  avatar.group.add(fx);
+  return { object: fx, update: fx.userData.update, dispose: () => { fx.removeFromParent(); fx.userData.dispose(); } };
+}
+
+const PUT_ON = { fx: putOnFx, paws: putOnPaws, skin: putOnSkin, head: putOnHat, neck: putOnNeck, back: putOnBack, body: putOnCoat, ride: putOnRide, trail: putOnTrail };
 
 /**
  * Puts on a dog what it is wearing, taking off whatever it had on.  avatar: a DogAvatar whose model has loaded (LocalDog,
@@ -207,7 +234,8 @@ export function wear(avatar, cosmetics) {
   for (const part of avatar.putAway ?? []) part.visible = true;
   avatar.worn = []; avatar.putAway = [];
   if (!avatar.model) return;
-  for (const [slot, id] of Object.entries(cosmetics ?? {})) {
+  // (the dog's own gear first: config `gear`; anything from the Shop worn in the same place goes on instead)
+  for (const [slot, id] of Object.entries({ ...(DOGS[avatar.dogId]?.gear ?? {}), ...(cosmetics ?? {}) })) {
     let worn = null;
     try { worn = PUT_ON[slot]?.(avatar, id) ?? null; } catch (error) { console.warn(`[Cosmetics] ${id} could not be put on ${avatar.dogId}:`, error); }
     if (!worn) continue;

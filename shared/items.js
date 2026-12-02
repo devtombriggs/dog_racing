@@ -109,7 +109,10 @@ export const HIT = {
   ballStunMs: 1100,     // how long a hit dog is knocked about
   toyStunMs: 1500,
   fireworkStunMs: 1800,
-  immuneMs: 1500,       // a hit dog cannot be hit again for this long
+  // A hit dog cannot be hit again until it is back on its feet and has had this long to get going (Tom, 2026-12-02: hit by
+  // Pippa's pheasants twice a second apart).  Until then it was 1.5 s from the hit itself, which is barely longer than
+  // being knocked about lasts (1.1 to 1.8 s): a second hit could land the moment the first wore off.
+  immuneMs: 1500,
 };
 
 /**

@@ -33,6 +33,8 @@ const BOARD_SKID = {
 };
 // Any dog with something to ride from the Shop (src/cosmetics/rides.js) stands on it as Ralph does on his board
 export const RIDE_SKID = { ...BOARD_SKID, board: {} };
+// Berri drifts on a pair of skis (Tom, 2026-12-02: "do her on skis when she drifts"): src/cosmetics/rides.js `skis`
+const SKI_SKID = { ...BOARD_SKID, board: { kind: 'skis', longer: 0.5 } };
 // Nacho hops into a hard-shell taco (src/game/dogs/taco.js) and slides round in it (Tom, 2026-11-27: "do the mexican dog
 // drifting style on a taco").  His legs as Ralph's on his board; the looks only: his drift is what it was
 const TACO_SKID = { ...BOARD_SKID, board: { kind: 'taco', size: 0.55, longer: 0.34 } };
@@ -371,6 +373,78 @@ export const DOGS = {
     cameraLookHeight: 0.9,
     // new_dogs/nacho/clip_info.json (Poppy's captured strides on legs three quarters as long)
     gaitSpeed: { Walk: 0.96, Trot: 1.64, Run: 2.88, Sprint: 4.48 }
+  },
+  // The four of 2026-12-02 (new_dogs/create_dog2.py: each is an older dog's finished model in a new coat, about 28,000
+  // triangles; what each wears is `gear`, put on by src/cosmetics/cosmetics.js, and a thing from the Shop worn in the same
+  // place takes its place).  Sizes, strides and cameras are from the dog each is made from; all of it is mine to be corrected
+  berri: {
+    name: 'Berri (Spaniel)',
+    displayName: DOG_NAMES.berri,
+    breed: 'The Berry Racer',
+    portrait: '/portraits/berri.png',
+    accent: '#c2185b',
+    model: '/models/berri.glb',
+    stats: DOG_STATS.berri,
+    skid: SKI_SKID,
+    // (flowers and strawberries, and nothing on her back; a little smaller: Tom, 2026-12-02)
+    gear: { head: 'gear_berri_crown', neck: 'gear_berri_garland' },
+    // (Tom, 2026-12-02: "make berri similar size to pablo".  Measured: Pablo at his 3 is 1.50 m at the back and 1.76 m long;
+    //  Berri at 2.85 is 1.43 m and 1.76 m.  She was 2.5: 1.25 m and 1.55 m)
+    scale: 2.85,
+    size: 0.8,
+    // new_dogs/berri/clip_info.json (Rocky's captured strides)
+    gaitSpeed: { Walk: 1.205, Trot: 2.051, Run: 3.597, Sprint: 5.598 }
+  },
+  blackbeard: {
+    name: 'Blackbeard (Schipperke)',
+    displayName: DOG_NAMES.blackbeard,
+    breed: 'Schipperke',
+    portrait: '/portraits/blackbeard.png',
+    accent: '#1c1c22',
+    model: '/models/blackbeard.glb',
+    stats: DOG_STATS.blackbeard,
+    skid: CROUCH_SKID,
+    gear: { head: 'gear_pirate_hat', neck: 'gear_pirate_sash', body: 'gear_pirate_coat', back: 'gear_parrot' },
+    scale: 2.6,
+    size: 0.65,
+    strideBands: DOG_STRIDE_BANDS.blackbeard,
+    cameraOffset: [0, 3.0, -6.2],
+    cameraLookHeight: 1.2,
+    // new_dogs/blackbeard/clip_info.json (Pablo's captured strides)
+    gaitSpeed: { Walk: 0.844, Trot: 1.436, Run: 2.518, Sprint: 3.919 }
+  },
+  roxy: {
+    name: 'Roxy (Boxer)',
+    displayName: DOG_NAMES.roxy,
+    breed: 'Boxer',
+    portrait: '/portraits/roxy.png',
+    accent: '#7a1414',
+    model: '/models/roxy.glb',
+    stats: DOG_STATS.roxy,
+    skid: CROUCH_SKID,
+    gear: { neck: 'gear_roxy_collar', body: 'gear_roxy_harness', paws: 'gear_boxing_gloves' },
+    // (Tom, 2026-12-02: "a boxer shouldn't be fat like an XL bully. Just slightly larger than pippa": Pippa's frame, Pippa is 3)
+    scale: 3.15,
+    // new_dogs/roxy/clip_info.json (Pippa's captured strides)
+    gaitSpeed: { Walk: 1.23, Trot: 2.09, Run: 3.66, Sprint: 5.7 }
+  },
+  revenant: {
+    name: 'Revenant (Cyber Dobermann)',
+    displayName: DOG_NAMES.revenant,
+    breed: 'Cyber Dobermann',
+    portrait: '/portraits/revenant.png',
+    accent: '#6b7280',
+    // (rebuilt on Pippa's frame, 2026-12-02: new_dogs/create_revenant.py.  About 59,000 triangles: his legs, armour, ears and
+    //  collar are in the model.  `modelFar`: the same dog thinned to 30,000, for other players' dogs)
+    model: '/models/revenant.glb',
+    modelFar: '/models/revenant_lod.glb',
+    stats: DOG_STATS.revenant,
+    skid: CROUCH_SKID,
+    // (his cloak, and the dust, sparks and red light he throws: cloth and smoke have to move, so the game makes them)
+    gear: { back: 'gear_cloak', fx: 'gear_revenant_fx' },
+    scale: 3.05,
+    // new_dogs/revenant/clip_info.json (Pippa's captured strides)
+    gaitSpeed: { Walk: 1.23, Trot: 2.09, Run: 3.66, Sprint: 5.7 }
   },
   ralph: {
     name: 'Ralph (Dachshund)',

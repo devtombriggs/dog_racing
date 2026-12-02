@@ -13,6 +13,7 @@ export class RemoteDog extends DogAvatar {
   constructor(data, scene) {
     super({ id: data.id, dogId: data.dog, config: DOGS[data.dog] || DOGS.gsp, scene });
 
+    this.far = true;         // (another player's dog: its lighter model, if it has one)
     this.group.position.fromArray(data.position);
     this.group.rotation.y = data.rotation;
 

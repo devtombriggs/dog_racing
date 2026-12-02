@@ -683,8 +683,8 @@ test('treat boxes give one item by race place; balls, chew toys and bones do the
   { const box = boxes[3].groundPosition, f = forwardOf(facing(box)); assert.ok(Math.hypot(toy.position[0] - (box[0] - f[0] * 3.5), toy.position[2] - (box[2] - f[2] * 3.5)) < 1e-6, 'lands behind the dog'); }
   move(tom, toy.position);
   assert.equal(events('hazardRemoved').length, 0, 'the dropper gets a moment\'s grace');
-  // Berri, no longer protected after her ball hit, runs into it
-  context.mock.timers.tick(1600);
+  // Berri, no longer protected after her ball hit (down for 1.1 s, then 1.5 s safe: shared/items.js HIT), runs into it
+  context.mock.timers.tick(2700);
   move(berri, upRoad(toy.position, -5));
   move(berri, upRoad(toy.position, 5));
   assert.deepEqual(events('hazardRemoved').at(-1), { id: toy.id, hitBy: berri.id });
@@ -2048,8 +2048,8 @@ test('Baz and Naz\'s Trip Wire: the rope trips a dog right across the road from 
   assert.equal(events('specialHit').length, 0, 'not yet');
   move(twins, at(from + 19.5, -4));
   assert.deepEqual(events('specialHit'), [{ playerId: twins.id, victim: pippa.id }]);
-  // once she is up again she jumps it...
-  context.mock.timers.tick(2500);
+  // once she is up again, and can be hit again (1.3 s down, then 1.5 s safe), she jumps it...
+  context.mock.timers.tick(2900);
   move(pippa, at(from + 40, 4, spec.rope.clear + 0.4));
   move(twins, at(from + 40, -4));
   assert.equal(events('specialHit').length, 1, 'over the rope');
@@ -2522,11 +2522,11 @@ test('the Shop: a dog that has to be bought cannot be raced until it is, and wha
       const playerOf = id => latest(room.code, 'lobbyUpdated').players.find(player => player.id === id);
       // Merlin is in the Shop: neither a guest nor a player who has not bought him may pick him
       assert.match(guest.call('selectDog', { dog: 'merlin' }).error, /Shop/);
-      assert.match(host.call('selectDog', { dog: 'merlin' }).error, /5,000 coins/);
+      assert.match(host.call('selectDog', { dog: 'merlin' }).error, /7,500 coins/);
       assert.equal(host.call('selectDog', { dog: 'gsp' }).success, true);
       assert.deepEqual(playerOf(host.id).cosmetics, {}, 'nothing bought, nothing worn');
       // some coins, a hat and Pippa's coat, put on Pippa in the Garage
-      db.addCoins(user.id, 6000);
+      db.addCoins(user.id, 8500);
       db.buy(user.id, 'hat_santa'); db.buy(user.id, 'coat_pippa');
       db.equip(user.id, 'gsp', 'head', 'hat_santa'); db.equip(user.id, 'gsp', 'body', 'coat_pippa'); db.equip(user.id, 'ralph', 'head', 'hat_santa');
       host.call('changeDog');
@@ -2538,7 +2538,7 @@ test('the Shop: a dog that has to be bought cannot be raced until it is, and wha
       // ...and Merlin, bought: now he can be picked (the guest still cannot)
       host.call('changeDog');
       db.buy(user.id, 'dog_merlin');
-      assert.equal(db.wallet(user.id).coins, 6000 - 300 - 500 - 5000);
+      assert.equal(db.wallet(user.id).coins, 8500 - 300 - 500 - 7500);
       assert.equal(host.call('selectDog', { dog: 'merlin' }).success, true);
       host.call('changeDog');
       assert.match(guest.call('selectDog', { dog: 'merlin' }).error, /Shop/);

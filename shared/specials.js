@@ -81,6 +81,26 @@ export const SPECIALS = {
   // Nacho (Tom, 2026-11-26: "he goes large and squashes anyone in his way"): his sheet's Gigante Mode.  `giant`: how many times
   // his size he is drawn; any dog he runs into goes down (hitRadius round him, reach in front), and nothing on the road stops him
   nacho: { kind: 'giant', name: 'Gigante Mode', durationMs: 6000, speed: 1.35, hitRadius: 3.4, reach: 3, ghost: true, giant: 3.4 },
+  // The four of 2026-12-02 (Tom's briefs, in his words, are beside each):
+  // Berri: "fire the berry fruits at 3 players and she gains berry power speed boost as well, which is like all the berries in
+  // a rainbow trail from her".  The three dogs nearest in front of her (then behind, if fewer are ahead) each get a berry
+  // that knocks them over (the server times them, as Pippa's pheasants); she runs `speed` times faster for `durationMs`
+  berri: { kind: 'berries', name: 'Berry Blast', durationMs: 5000, speed: 1.4, berries: 3 },
+  // Blackbeard: "ride a pirate ship gaining movement speed firing cannons at anyone he passes, if he comes in line a champ,
+  // fire".  While it lasts, any dog that comes within `cannon.range` of him is fired at (once every `reloadMs` for each dog);
+  // the ball takes `flightMs` to land and knocks it over
+  // (`camera`: how many times further back the camera sits, to take the whole ship in)
+  blackbeard: { kind: 'ship', name: 'Broadside', durationMs: 8000, speed: 1.4, camera: 2.3, cannon: { range: 15, reloadMs: 3000, flightMs: 450 } },
+  // Roxy: "similar to casper on 2 legs, speed boost and if she gets close to a dog punch them".  At first the punch only slowed a
+  // dog; Tom, 2026-12-02: "the ult also does smash anyone.. make it exaggerated and make them spin on impact".  So a dog she
+  // reaches (hitRadius round her, reach in front) is knocked over like any special's hit, and `punch.airMs` is how long the
+  // game shows it sent up into the air, spinning (src/game/Race.js)
+  roxy: { kind: 'boxer', name: 'Knockout Run', durationMs: 6000, speed: 1.5, hitRadius: 2.4, reach: 2, punch: { airMs: 1100 } },
+  // Revenant: "similar to force choke, have him raise players in the air that he can see, blast a laser at all of them. when
+  // he's done, teleports by a puff of smoke in 2nd place.  Revenant can never get his ult in 1st or 2nd place" (`minPlace`).
+  // He sees every dog in front of him within `grip.sees` metres: they are held in the air for `grip.liftMs`, then the laser
+  // knocks them over, and `grip.thenMs` later he is put down beside whoever is 2nd.  The server runs it all (deathGrip)
+  revenant: { kind: 'grip', name: 'Death Grip', durationMs: 2400, minPlace: 3, grip: { sees: 130, liftMs: 1500, hold: 0.05, thenMs: 500, ahead: 6 } },
   black_lab: { kind: 'wave', name: 'Surf’s Up', durationMs: 5000, speed: 1.9, hitRadius: 2.8, reach: 2, steerLocked: true, wander: 0.5 },
 };
 
@@ -192,8 +212,9 @@ const behindShare = (place, racers) => (racers <= 2 ? 1 : Math.max(0, Math.min(1
  *   e.g. 5 racers: 0, 10, 17, 23, 30 %.
  * comeback: the dog's comeback charge (comebackGain), added on top: certain once the two make 100 %.
  */
-export function specialChance(place, racers, comeback = 0) {
+export function specialChance(place, racers, comeback = 0, spec = null) {
   if (place <= 1 || racers <= 1) return 0;
+  if (place < (spec?.minPlace ?? 2)) return 0;          // (Revenant: never from 1st or 2nd)
   return Math.min(1, 0.1 + 0.2 * behindShare(place, racers) + Math.max(0, comeback));
 }
 

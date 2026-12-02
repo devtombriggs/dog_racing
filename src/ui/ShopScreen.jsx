@@ -4,7 +4,7 @@ import { SHOP_ITEMS, RARITY, PLACE_COINS } from '../../shared/shop.js';
 import { account } from '../session/account.js';
 import { sfx } from '../audio/sfx.js';
 import { useAccount } from './useAccount.js';
-import { Coins, ItemArt } from './shopArt.jsx';
+import { Coins, ItemArt, ShopSwitch } from './shopArt.jsx';
 import { DogPreview } from './DogPreview.jsx';
 
 // The Shop (Tom, 2026-11-26): spend the coins races pay on characters and things to wear.  What is bought is put on in
@@ -28,9 +28,11 @@ const names = dogs => dogs.map(dog => DOGS[dog]?.displayName ?? dog).join(', ');
 // (who cannot wear a thing is not said on every card: the Garage only offers a dog what it can wear)
 const fits = item => (item.kind === 'accessory' && item.dogs ? `Only for ${names(item.dogs)}` : null);
 
-export function ShopScreen({ session }) {
+export function ShopScreen({ session, state }) {
   const { user, wallet } = useAccount();
-  const [busy, setBusy] = useState(null), [problem, setProblem] = useState(''), [bought, setBought] = useState(null), [shelf, setShelf] = useState('head');
+  const [busy, setBusy] = useState(null), [problem, setProblem] = useState(''), [bought, setBought] = useState(null), [shelf, setShelfNow] = useState(state?.shopTab ?? 'head');
+  // (the Garage opens on the same kind of thing: session.state.shopTab)
+  const setShelf = (id) => { setShelfNow(id); session.set({ shopTab: id }); };
   const [tried, setTried] = useState({});          // what the model has on: { slot: item id }, and `dog` for a character being looked at
   useEffect(() => { account.refresh(); }, []);          // (the purse as it is now)
 
@@ -52,7 +54,7 @@ export function ShopScreen({ session }) {
     <div className="zr-page">
       <div className="zr-card zr-shop">
         <header className="zr-shop__head">
-          <h1>Shop</h1>
+          <ShopSwitch session={session} at="shop" />
           {user ? <Coins amount={coins} className="zr-coins--purse" /> : null}
         </header>
         <p className="zr-shop__you">
@@ -110,8 +112,7 @@ export function ShopScreen({ session }) {
         </div>
         </div>
         <footer className="zr-shop__foot">
-          <button className="zr-btn zr-btn--quiet" data-pad-back="" onClick={session.backToMenu}>← Back</button>
-          <button className="zr-btn" data-pad-first="" onClick={() => session.openGarage()}>Garage</button>
+          <button className="zr-btn zr-btn--quiet" data-pad-back="" data-pad-first="" onClick={session.backToMenu}>← Back</button>
         </footer>
       </div>
     </div>
