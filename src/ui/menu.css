@@ -588,6 +588,38 @@
   .bot-settings__count output { font-size: 17px; }
 }
 
+/* Choosing a dog on a short screen: the tiles are what is tapped, so they get the room: eight across (DogSelectScreen.jsx),
+   as wide as the board allows, with the box of details narrow beside them.  The page scrolls if it does not all fit
+   (Tom, 2026-12-03: on an iPhone the tiles were a few millimetres across and the details huge) */
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) {
+  .zr-screen:has(.zr-board--dogs) {
+    height: auto; min-height: 100dvh; overflow: visible;
+    padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right));
+  }
+  html:has(.zr-board--dogs), html:has(.zr-board--dogs) body, html:has(.zr-board--dogs) #root { overflow: auto; height: auto; }
+  .zr-board--dogs { flex: 1 0 auto; }
+  .zr-board--dogs .zr-gridwrap { flex: 1 1 0; container-type: inline-size; }
+  .zr-board--dogs .zr-grid { width: 100%; aspect-ratio: auto; --gap: 6px; }
+  .zr-board--dogs .zr-tile__name { font-size: clamp(8px, 1.8cqw, 16px); }
+  .zr-board--dogs .zr-tile--wide { font-size: clamp(9px, 2.4cqw, 22px); }
+  /* (the details are as tall as the tiles, whatever is in them: a long special scrolls, and the button is always there) */
+  .zr-board--dogs .zr-detail { flex: 0 0 clamp(170px, 24vw, 230px); contain: size; gap: 5px; }
+  .zr-board--dogs .zr-detail__art { display: none; }
+  .zr-board--dogs .zr-detail h2 { font-size: 22px; }
+  .zr-board--dogs .zr-stats { gap: 3px; }
+  .zr-board--dogs .zr-stat { grid-template-columns: 4.6em 1fr 1.4em; gap: 5px; font-size: 11px; }
+  .zr-board--dogs .zr-stat__bar { height: 8px; }
+  .zr-board--dogs .zr-special { flex: 0 1 auto; min-height: 2.6em; overflow-y: auto; padding: 4px 8px; border-radius: 10px; font-size: 11px; line-height: 1.25; }
+  .zr-board--dogs .zr-special strong { font-size: 13px; }
+  .zr-board--dogs .zr-detail .zr-btn, .zr-board--dogs .zr-detail__locked { margin-top: auto; }
+  .zr-board--dogs .zr-detail .zr-btn { padding: 0.45em 0.7em; font-size: clamp(12px, 1.9vw, 16px); }
+  /* (the bar under the board: on to a second line if a host's extra buttons do not fit, not off the side) */
+  .zr-screen:has(.zr-board--dogs) .zr-footer { flex-wrap: wrap; gap: 5px 8px; }
+  .zr-screen:has(.zr-board--dogs) .zr-footer > p { flex: 1 1 120px; }
+}
+/* (a touch screen: nobody is about to press A on a controller, and the line takes room the tiles need) */
+html.touch .zr-couch__join { display: none; }
+
 /* ---------- a controller's highlight (ui/menuPad.js sets <html data-pad> while a controller is in use) ---------- */
 html[data-pad] :is(button, input, [role="tab"]):focus { outline: 4px solid #ffd22e; outline-offset: 3px; box-shadow: 0 0 0 7px #14224f, 0 0 22px 8px #ffd22eaa; }
 html[data-pad] .zr-tile:not(.zr-tile--wide):focus { outline: none; box-shadow: none; }

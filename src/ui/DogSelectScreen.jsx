@@ -17,8 +17,20 @@ import { LobbyPlayers } from './LobbyPlayers.jsx';
 // (in alphabetical order of their names)
 // by name; the dogs from the Shop after all the others, at the bottom (Tom, 2026-11-26)
 const DOG_IDS = Object.keys(DOGS).sort((a, b) => Boolean(LOCKED_DOGS[a]) - Boolean(LOCKED_DOGS[b]) || DOGS[a].displayName.localeCompare(DOGS[b].displayName));
-const COLUMNS = 4;
-const ROWS = Math.ceil((DOG_IDS.length + 2) / COLUMNS);       // (the Random tile at the end is two wide)
+// A phone on its side has little height: there the tiles are eight across and get most of the board, and the box of
+// details is the narrow one (Tom, 2026-12-03: the tiles were too small to tap).  The same words as in menu.css
+const SHORT_SCREEN = '(max-height: 560px) and (min-aspect-ratio: 11/10)';
+function useShortScreen() {
+  const [short, setShort] = useState(() => typeof matchMedia === 'function' && matchMedia(SHORT_SCREEN).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return undefined;
+    const query = matchMedia(SHORT_SCREEN), changed = () => setShort(query.matches);
+    changed();
+    query.addEventListener('change', changed);
+    return () => query.removeEventListener('change', changed);
+  }, []);
+  return short;
+}
 // (small copies of the portraits, made beside the full-size ones: public/portraits/*.webp)
 const portrait = dog => dog.portrait.replace(/\.png.*$/, '.webp');
 
@@ -50,6 +62,8 @@ const SPECIAL_WORDS = {
 // A box of portraits; the dog highlighted is shown large beside it with its stats and its special.
 export function DogSelectScreen({ session, state }) {
   const { room, hoveredDog, connected, accessibilityMode, voiceEnabled, voiceStatus, error, local } = state;
+  const COLUMNS = useShortScreen() ? 8 : 4;
+  const ROWS = Math.ceil((DOG_IDS.length + 2) / COLUMNS);       // (the Random tile at the end is two wide)
 
   // Split screen (a local game, or other players at this screen in a multiplayer room): everyone picks at once, each with a
   // highlight of their own, moved with what they drive with (Tom, 2026-12-02: "don't have 1 player pick then the other one,
