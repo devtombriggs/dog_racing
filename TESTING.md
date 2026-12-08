@@ -57,6 +57,9 @@ Chrome on Linux, a private server, sound muted, one signed-in test account:
 - **A Time Trial** on the Speed Bowl: boxes gave only the Golden Bone; the run (165.2 s) was in `time_trials` afterwards.
 - **Glow** at High on Neon Nexus, Frostpeak and Wendover Woods: 60 frames a second, snow not washed out.
 - **Speed streaks**: looked at by switching them on by hand, not in a real boost.
+- **The Time Trial results card** (personal best, top of the board, Race Again), **Race Again** (the same course
+  restarted at lap 1) and the **Time Trials tab** of the Leaderboards.
+- **Low quality** on Muddy Paws Farm: no shadows, 77 draw calls and 130k triangles on screen.
 - Camera and sound changes: the race ran with no errors. The dog was running itself, so the feel was not judged.
 
 ## Not tested
@@ -64,11 +67,7 @@ Chrome on Linux, a private server, sound muted, one signed-in test account:
 - **Anything by ear.** Every run was muted. The new sounds (wind, paws, birds, jump, land, trick, special, win, knocked
   out) and the two new volume sliders have never been heard.
 - **The feel of the camera** with a person steering: look-ahead, lean, landing dip, knock.
-- **The Time Trial results card and the Time Trials leaderboard tab** on screen (the race went back to dog select before
-  it was looked at; the record itself was checked in the database).
-- **Restart Race and Race Again** buttons.
 - **The red flash on a knock**, the settings for camera height, camera follow and glow as controls on screen.
-- **Low quality with shadows off** on a course.
 - **Bone Hunt and Dogfight with more than one person**, to their end, and their results cards.
 - **Computer dogs' air tricks** in a race (the simulation still gets every dog round every course).
 
