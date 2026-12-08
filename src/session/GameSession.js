@@ -33,6 +33,8 @@ const NO_RACE = {
   knockout: null,
   // Bone Hunt: when the time is up (performance clock), or null
   boneHunt: null,
+  // Dogfight: when the time is up (performance clock), or null
+  dogfight: null,
   // coins off the road that this player's dog is carrying (shared/trackCoins.js)
   raceCoins: 0,
   // a time trial (game/ghost.js): the best time on this map before this run (null: none yet), and whether this run beat it
@@ -440,7 +442,7 @@ export class GameSession {
 
         // on to the last lap (of more than one): a fanfare, the words, and the music picks up
         const laps = lapsFor(this.state.room?.mapId ?? DEFAULT_MAP);
-        if (!data.finished && data.lap > this.state.lap && data.lap === laps && laps > 1 && !this.state.room?.rules?.knockout && !this.state.room?.rules?.boneHunt) {
+        if (!data.finished && data.lap > this.state.lap && data.lap === laps && laps > 1 && !this.state.room?.rules?.knockout && !this.state.room?.rules?.boneHunt && !this.state.room?.rules?.dogfight) {
           if (!this.guest) { sfx.play('finalLap'); gameAudio.setMusicRate(FINAL_LAP.musicRate); }
           this.set({ racePhase: 'FINAL LAP!' });
           setTimeout(() => { if (this.state.racePhase === 'FINAL LAP!') this.set({ racePhase: '' }); }, FINAL_LAP.bannerMs);
@@ -455,10 +457,13 @@ export class GameSession {
         if (data.finished) {
           this.raceFinished = true;
           this.raceGo = false;
-          this.set({ finishTime: data.finishTime, racePhase: data.out ? 'KNOCKED OUT!' : this.state.boneHunt ? 'TIME!' : 'FINISHED!', knockout: null, boneHunt: null });
+          this.set({ finishTime: data.finishTime, racePhase: data.out ? 'KNOCKED OUT!' : this.state.boneHunt ? 'TIME!' : this.state.dogfight ? 'FIGHT OVER!' : 'FINISHED!', knockout: null, boneHunt: null, dogfight: null });
         }
       },
 
+      // Dogfight: the clock, and a life lost
+      dogfightClock: ({ msLeft }) => { if (inRace()) this.set({ dogfight: { endsAt: performance.now() + msLeft } }); },
+      livesChanged: ({ playerId, lives }) => { if (playerId === this.state.socketId && lives > 0 && !this.guest) this.#say(lives === 1 ? 'Last life!' : `${lives} lives left`); },
       timeTrialResult: (data) => { if (inRace()) this.set({ timeTrial: data }); },
       // Bone Hunt: the clock, and a bone gained or dropped
       boneHuntClock: ({ msLeft }) => { if (inRace()) this.set({ boneHunt: { endsAt: performance.now() + msLeft } }); },

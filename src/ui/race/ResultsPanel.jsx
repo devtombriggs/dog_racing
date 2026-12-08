@@ -77,7 +77,7 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
   const [watching, setWatching] = useState(false);
   const running = standings.filter(entry => !entry.finished && entry.playerId !== socketId);
   const timeTrial = session?.state?.timeTrial ?? null;
-  const mine = standings.find(entry => entry.playerId === socketId), boneHunt = Boolean(session?.state?.room?.rules?.boneHunt), knockout = Boolean(session?.state?.room?.rules?.knockout) || boneHunt;
+  const mine = standings.find(entry => entry.playerId === socketId), boneHunt = Boolean(session?.state?.room?.rules?.boneHunt), dogfight = Boolean(session?.state?.room?.rules?.dogfight), knockout = Boolean(session?.state?.room?.rules?.knockout) || boneHunt || dogfight;
   const canWatch = buttons && finishTime !== null && !over && running.length > 0;
   const watchingNow = watching && canWatch;
   useEffect(() => {
@@ -123,7 +123,7 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
 
       {!(table && grandPrix.final) && (
         <>
-          <h2>{mine?.out ? 'Knocked Out!' : boneHunt ? (mine?.place === 1 ? 'Top Dog!' : 'Time!') : knockout && mine?.place === 1 ? 'Last Dog Standing!' : finishTime !== null ? 'Race Complete!' : 'Race Over'}</h2>
+          <h2>{mine?.out ? 'Knocked Out!' : boneHunt ? (mine?.place === 1 ? 'Top Dog!' : 'Time!') : dogfight && mine?.place === 1 ? 'Top Dog!' : dogfight ? 'Fight Over!' : knockout && mine?.place === 1 ? 'Last Dog Standing!' : finishTime !== null ? 'Race Complete!' : 'Race Over'}</h2>
           {finishTime === null && <p>Time ran out before you finished</p>}
           {/* a time trial (game/ghost.js): against this player's own best run on the map */}
           {finishTime !== null && ghost?.beaten && <p><b>New best time!</b> That run is your ghost now.</p>}

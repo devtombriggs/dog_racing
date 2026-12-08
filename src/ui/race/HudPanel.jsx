@@ -29,6 +29,19 @@ function BoneHunt({ hunt, standings, socketId }) {
   );
 }
 
+// Dogfight: the time left and this dog's lives
+function Dogfight({ fight, standings, socketId }) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => { const timer = setInterval(() => setNow(performance.now()), 250); return () => clearInterval(timer); }, []);
+  const left = Math.max(0, Math.ceil((fight.endsAt - now) / 1000)), mine = standings.find(entry => entry.playerId === socketId), lives = mine?.lives ?? 0;
+  return (
+    <div className={`race-knockout${lives === 1 ? ' race-knockout--danger' : ''}${left <= 10 ? ' race-knockout--soon' : ''}`} role="status">
+      <b>DOGFIGHT</b>
+      <span><strong>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</strong> left · <span aria-label={`${lives} lives`}>{'❤'.repeat(lives) || 'OUT'}</span></span>
+    </div>
+  );
+}
+
 // What is on the screen during the race, kept small (Tom, 2026-11-19: "takes up too much screen on tablet"):
 //   top right     the lap (and which race of a Grand Prix).  Not the item: it is above your dog's head (and on a
 //                 phone on the Item button): Tom, 2026-11-24
@@ -36,7 +49,7 @@ function BoneHunt({ hunt, standings, socketId }) {
 // No running commentary (drifting, boosts, off track...): Tom, 2026-11-24, "no need to babysit people".
 // The speed is written straight to the page by the race, every frame, through the ref.
 export function HudPanel({ state, speedRef }) {
-  const { room, lap } = state, knockout = Boolean(room?.rules?.knockout) || Boolean(room?.rules?.boneHunt);
+  const { room, lap } = state, knockout = Boolean(room?.rules?.knockout) || Boolean(room?.rules?.boneHunt) || Boolean(room?.rules?.dogfight);
 
   return (
     <>
@@ -47,6 +60,7 @@ export function HudPanel({ state, speedRef }) {
           {state.raceCoins > 0 && <span className="race-hud__coins"><img src="/ui/coin.webp" alt="Coins" draggable="false" />{state.raceCoins}</span>}
         </div>
       </div>
+      {state.dogfight && <Dogfight fight={state.dogfight} standings={state.standings ?? []} socketId={state.socketId} />}
       {state.boneHunt && <BoneHunt hunt={state.boneHunt} standings={state.standings ?? []} socketId={state.socketId} />}
       {state.knockout && <Knockout knockout={state.knockout} standings={state.standings ?? []} socketId={state.socketId} />}
       <div className="race-speed" aria-label="Speed">

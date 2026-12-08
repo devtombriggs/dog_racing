@@ -13,15 +13,26 @@
 //            each one a point (and the boost it always was).  A dog that is knocked over drops BONE_HUNT.lostOnHit of
 //            them, and the dog that knocked it over takes BONE_HUNT.stolen.  Most bones at the end wins.  A single race
 //            only.  It and Last Dog Standing are one or the other: turning one on turns the other off.
-export const DEFAULT_RULES = { mirror: false, knockout: false, boneHunt: false };
+//   dogfight Dogfight: a battle, not a race.  Every dog has DOGFIGHT.lives; knocked over, it loses one, and with none left
+//            it is out.  The last dog in wins; if the time (DOGFIGHT.seconds) runs out first, the most lives left, and
+//            level on lives, the most knocks given.  Treat Boxes give what a dog in the middle of the pack would get,
+//            whoever takes them.  A single race only, two dogs at least; one of the three modes at a time.
+//            (It is fought round whichever course is picked: there is no arena of its own yet.)
+export const DEFAULT_RULES = { mirror: false, knockout: false, boneHunt: false, dogfight: false };
+export const DOGFIGHT = { lives: 5, seconds: 180 };
+const MODES = ['knockout', 'boneHunt', 'dogfight'];
 export const BONE_HUNT = { seconds: 150, lostOnHit: 2, stolen: 1, respawnMs: 3500 };
 export const KNOCKOUT = { firstMs: 30000, everyMs: 20000, warnMs: 6000 };
 
 /** The rules after a change asked for by the host: only what is allowed is taken */
 export function changeRules(rules, change) {
-  const now = { ...DEFAULT_RULES, mirror: Boolean(rules?.mirror), knockout: Boolean(rules?.knockout), boneHunt: Boolean(rules?.boneHunt) };
+  const now = { ...DEFAULT_RULES, mirror: Boolean(rules?.mirror), knockout: Boolean(rules?.knockout), boneHunt: Boolean(rules?.boneHunt), dogfight: Boolean(rules?.dogfight) };
   if (typeof change?.mirror === 'boolean') now.mirror = change.mirror;
-  if (typeof change?.knockout === 'boolean') { now.knockout = change.knockout; if (now.knockout) now.boneHunt = false; }
-  if (typeof change?.boneHunt === 'boolean') { now.boneHunt = change.boneHunt; if (now.boneHunt) now.knockout = false; }
+  // (one mode at a time: turning one on turns the others off)
+  for (const mode of MODES) {
+    if (typeof change?.[mode] !== 'boolean') continue;
+    now[mode] = change[mode];
+    if (now[mode]) for (const other of MODES) if (other !== mode) now[other] = false;
+  }
   return now;
 }

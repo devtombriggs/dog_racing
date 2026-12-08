@@ -49,8 +49,8 @@ export function BotSettings({ session, room, canChange }) {
 
 // The race's options (shared/raceRules.js): the map mirrored.  The host chooses, as with the computer dogs.
 export function RaceOptions({ session, room, canChange }) {
-  const mirror = Boolean(room?.rules?.mirror), knockout = Boolean(room?.rules?.knockout), boneHunt = Boolean(room?.rules?.boneHunt);
-  if (!canChange) return mirror || knockout || boneHunt ? <p className="bot-settings bot-settings--fixed">Race: <strong>{[knockout && 'Last Dog Standing', boneHunt && 'Bone Hunt', mirror && 'Mirror'].filter(Boolean).join(' · ')}</strong></p> : null;
+  const mirror = Boolean(room?.rules?.mirror), knockout = Boolean(room?.rules?.knockout), boneHunt = Boolean(room?.rules?.boneHunt), dogfight = Boolean(room?.rules?.dogfight);
+  if (!canChange) return mirror || knockout || boneHunt || dogfight ? <p className="bot-settings bot-settings--fixed">Race: <strong>{[knockout && 'Last Dog Standing', boneHunt && 'Bone Hunt', dogfight && 'Dogfight', mirror && 'Mirror'].filter(Boolean).join(' · ')}</strong></p> : null;
   return (
     <>
     <div className="bot-settings" role="group" aria-label="Last Dog Standing">
@@ -63,6 +63,12 @@ export function RaceOptions({ session, room, canChange }) {
       <span className="bot-settings__label">Bone Hunt<small>No laps: two and a half minutes to pick up the most Golden Bones. A knock makes a dog drop two</small></span>
       <span className="bot-settings__levels">
         <button role="switch" aria-checked={boneHunt} className={boneHunt ? 'bot-settings__level--on' : ''} onClick={() => session.setRules({ boneHunt: !boneHunt })}>{boneHunt ? 'On' : 'Off'}</button>
+      </span>
+    </div>
+    <div className="bot-settings" role="group" aria-label="Dogfight">
+      <span className="bot-settings__label">Dogfight<small>A battle: five lives each, a knock takes one. Last dog in wins, or the most lives after three minutes</small></span>
+      <span className="bot-settings__levels">
+        <button role="switch" aria-checked={dogfight} className={dogfight ? 'bot-settings__level--on' : ''} onClick={() => session.setRules({ dogfight: !dogfight })}>{dogfight ? 'On' : 'Off'}</button>
       </span>
     </div>
     <div className="bot-settings" role="group" aria-label="Race options">

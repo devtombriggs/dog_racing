@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { openDb, AccountError } from './db.js';
 import { createAccounts, sessionTokenOf } from './accounts.js';
-import { DEFAULT_RULES, KNOCKOUT, BONE_HUNT, changeRules } from '../shared/raceRules.js';
+import { DEFAULT_RULES, KNOCKOUT, BONE_HUNT, DOGFIGHT, changeRules } from '../shared/raceRules.js';
 import { PHYSICS_VERSION, TIME_TRIAL_ITEM, isTimeTrial, leastSeconds } from '../shared/timeTrial.js';
 import { TRACK_COINS, coinSpots } from '../shared/trackCoins.js';
 import { raceGains, grandPrixGains } from '../shared/progress.js';
@@ -393,7 +393,8 @@ function collectGoldenBones(room, player, previousPosition) {
 function grantItem(room, player) {
   if (player.item) return;
   const standings = raceStandings(room);
-  const place = standings.find((entry) => entry.playerId === player.id)?.place ?? 1;
+  // (a Dogfight: there is no front or back, so every dog gets what the middle of the pack would)
+  const place = room.dogfight ? Math.ceil(standings.length / 2) : standings.find((entry) => entry.playerId === player.id)?.place ?? 1;
   // the dog's own special: never for the leader, more likely the further back and the longer it has spent there
   // (player.comeback: chargeComebacks; shared/specials.js)
   // (a special with a `minPlace` is never given nearer the front than that, whatever else: Revenant's, never in 1st or 2nd)
@@ -1215,6 +1216,7 @@ function hitPlayer(room, player, by, item) {
     if (hitter && !hitter.finished) boneScore(room, hitter, Math.min(dropped, BONE_HUNT.stolen));
   }
   botDrivers.get(player)?.hit(stunMs);
+  if (room.dogfight) loseLife(room, player);
   return true;
 }
 
@@ -1287,8 +1289,56 @@ function thrownItemMeetsToy(from, to, toy) {
 // AFTER THE RACE: back to the lobby, same room, same players
 // ---------------------------------
 function clearRaceEndTimers(room) {
-  clearTimeout(room.finishTimer); clearTimeout(room.returnTimer); clearTimeout(room.knockoutTimer); room.knockoutTimer = null; clearTimeout(room.huntTimer); room.huntTimer = null;
+  clearTimeout(room.finishTimer); clearTimeout(room.returnTimer); clearTimeout(room.knockoutTimer); room.knockoutTimer = null; clearTimeout(room.huntTimer); room.huntTimer = null; clearTimeout(room.fightTimer); room.fightTimer = null;
   room.finishTimer = room.returnTimer = null;
+}
+
+// ---------------------------------
+// DOGFIGHT (shared/raceRules.js `dogfight`): lives, not laps
+// ---------------------------------
+function startDogfight(room) {
+  for (const player of room.players.values()) player.lives = DOGFIGHT.lives;
+  io.to(room.code).emit('dogfightClock', { msLeft: DOGFIGHT.seconds * 1000, lives: DOGFIGHT.lives });
+  clearTimeout(room.fightTimer);
+  room.fightTimer = setTimeout(() => {
+    if (rooms.get(room.code) !== room || room.status !== 'racing') return;
+    // time: whoever is still in is home, in the order of their lives (raceStandings)
+    for (const player of room.players.values()) {
+      if (player.finished) continue;
+      player.finished = true; player.finishTime = DOGFIGHT.seconds;
+      endSpecial(room, player, 'done'); botDrivers.get(player)?.finish();
+      broadcastProgress(room, player);
+    }
+    endRace(room);
+  }, DOGFIGHT.seconds * 1000);
+  room.fightTimer.unref?.();
+}
+
+// Knocked over in a Dogfight: a life gone, and with the last of them the dog is out
+function loseLife(room, player) {
+  if (player.finished) return;
+  player.lives = Math.max(0, (player.lives ?? DOGFIGHT.lives) - 1);
+  io.to(room.code).emit('livesChanged', { playerId: player.id, lives: player.lives });
+  if (player.lives > 0) { broadcastStandings(room); return; }
+  const running = [...room.players.values()].filter(each => !each.finished);
+  player.finished = true; player.out = true; player.outAt = Date.now();
+  player.finishTime = (Date.now() - room.startedAt) / 1000;
+  botDrivers.get(player)?.finish();
+  io.to(room.code).emit('playerKnockedOut', { playerId: player.id, name: player.name, place: running.length });
+  broadcastProgress(room, player);
+  const left = running.filter(each => each !== player);
+  if (left.length <= 1 || everyoneHome(room)) {
+    if (left.length === 1) {
+      const winner = left[0];
+      winner.finished = true; winner.finishTime = (Date.now() - room.startedAt) / 1000;
+      endSpecial(room, winner, 'done'); botDrivers.get(winner)?.finish();
+      io.to(room.code).emit('playerFinished', { playerId: winner.id, name: winner.name, finishTime: winner.finishTime });
+      broadcastProgress(room, winner);
+    }
+    endRace(room);
+    return;
+  }
+  broadcastStandings(room);
 }
 
 // ---------------------------------
@@ -1394,7 +1444,7 @@ function recordRace(room) {
   const results = [...room.players.values()].filter(player => player.userId && !player.bot && !player.satOut).map(player => ({
     userId: player.userId, mapId: room.mapId, dog: player.dog, place: places.get(player.id), racers: room.players.size,
     // (Last Dog Standing: a place, but no time for the boards)
-    finished: player.finished, raceSeconds: room.knockout || room.boneHunt ? null : player.finishTime, bestLap: player.bestLap,
+    finished: player.finished, raceSeconds: room.knockout || room.boneHunt || room.dogfight ? null : player.finishTime, bestLap: player.bestLap,
     grandPrix: room.grandPrix?.id ?? null, singlePlayer: room.singlePlayer, humans: room.raceHumans ?? 1,
     picked: Math.min(TRACK_COINS.payMost, player.coinsWon ?? 0),          // coins it picked up off the road
   }));
@@ -1677,7 +1727,7 @@ function getRoomData(room) {
     votes: Object.fromEntries(room.votes ?? []),
     voteMsLeft: room.status === 'voting' ? Math.max(0, room.voteEndsAt - Date.now()) : null,
     // a password is needed to join (the password itself is never sent); and who is banned, for the host to let back in
-    rules: { ...DEFAULT_RULES, mirror: Boolean(room.rules?.mirror), knockout: Boolean(room.rules?.knockout), boneHunt: Boolean(room.rules?.boneHunt) },          // the race's options (shared/raceRules.js)
+    rules: { ...DEFAULT_RULES, mirror: Boolean(room.rules?.mirror), knockout: Boolean(room.rules?.knockout), boneHunt: Boolean(room.rules?.boneHunt), dogfight: Boolean(room.rules?.dogfight) },          // the race's options (shared/raceRules.js)
     locked: Boolean(room.password),
     banned: (room.banned ?? []).map(ban => ({ id: ban.id, name: ban.name })),
     // how long the race has been going (sent as a duration, as above), for the lobby's clock; null before GO
@@ -1948,10 +1998,12 @@ function raceStandings(room) {
       // (Last Dog Standing: the dogs knocked out are below everyone still running, the last one out highest)
       (Number(Boolean(a.player.out)) - Number(Boolean(b.player.out)))
       || (a.player.out ? b.player.outAt - a.player.outAt : 0)
+      // (Dogfight: the most lives left; level on lives, the most knocks given)
+      || (room.dogfight ? (b.player.lives ?? 0) - (a.player.lives ?? 0) || (b.player.tally?.hitsGiven ?? 0) - (a.player.tally?.hitsGiven ?? 0) : 0)
       // (Bone Hunt: the most bones; level on bones, whoever is further round)
       || (room.boneHunt ? (b.player.bones ?? 0) - (a.player.bones ?? 0) : 0)
-      || (room.boneHunt ? 0 : Number(b.player.finished) - Number(a.player.finished))
-      || (room.boneHunt ? 0 : a.player.finished ? a.player.finishTime - b.player.finishTime : 0)
+      || (room.boneHunt || room.dogfight ? 0 : Number(b.player.finished) - Number(a.player.finished))
+      || (room.boneHunt || room.dogfight ? 0 : a.player.finished ? a.player.finishTime - b.player.finishTime : 0)
       || (b.player.lap - a.player.lap)
       || (b.player.checkpoint - a.player.checkpoint)
       || (a.toGo - b.toGo)
@@ -1964,6 +2016,7 @@ function raceStandings(room) {
       finished: player.finished,
       out: Boolean(player.out),
       ...(room.boneHunt ? { bones: player.bones ?? 0 } : {}),
+      ...(room.dogfight ? { lives: player.lives ?? 0 } : {}),
       away: Boolean(player.away)         // their connection has dropped or gone quiet: the dog is running itself
     }));
 }
@@ -2009,6 +2062,8 @@ function beginCountdown(room) {
       room.boneHunt = Boolean(room.rules?.boneHunt) && !room.grandPrix && !room.knockout;
       for (const player of room.players.values()) player.bones = 0;
       if (room.boneHunt) startBoneHunt(room);
+      room.dogfight = Boolean(room.rules?.dogfight) && !room.grandPrix && room.players.size >= 2;
+      if (room.dogfight) startDogfight(room);
       room.coinsTaken = new Map();
       room.stallTimer = setInterval(() => { chargeComebacks(room, 1); watchForStalls(room); }, 1000);
       room.stallTimer.unref?.();
@@ -2068,7 +2123,7 @@ function checkRaceProgress(room, player, previousPosition) {
   player.lapStartedAt = lapEnded;
 
   // (Last Dog Standing: nobody is home on laps; they run until they are knocked out)
-  if (player.lap >= lapsFor(room.mapId) && !room.knockout && !room.boneHunt) {
+  if (player.lap >= lapsFor(room.mapId) && !room.knockout && !room.boneHunt && !room.dogfight) {
     player.finished = true;
     player.finishTime =
       (Date.now() - room.startedAt) / 1000;

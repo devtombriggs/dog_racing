@@ -14,7 +14,7 @@ export const TIME_TRIAL_ITEM = 'bone';
 export function isTimeTrial(room) {
   const players = room?.players instanceof Map ? [...room.players.values()] : room?.players ?? [];
   return Boolean(room?.singlePlayer) && !room.local && !room.localKey && players.length === 1 && !players[0].bot
-    && !room.grandPrix && !room.rules?.knockout && !room.rules?.boneHunt;
+    && !room.grandPrix && !room.rules?.knockout && !room.rules?.boneHunt && !room.rules?.dogfight;
 }
 
 // No dog covers ground faster than this over a whole race (m/s: a flat-out sprint is about 17, and boosts stack to twice
