@@ -27,6 +27,7 @@ env.SOLO_BOTS = '0';
 env.ROOM_BOTS = '0';
 // (the players in these tests stand still for minutes at a time: they are not to be taken for stalled)
 env.STALLED_AFTER_MS = '86400000';
+env.RATE_LIMITS = '0';   // (the tests send a race's worth of moves in an instant: the limits have tests of their own, tests/guard.test.js)
 env.NO_LISTEN = '1';      // (no network port: the handlers are called directly)
 env.UNLOCK_ALL = '1';     // (every dog can be raced: the Shop's locks have a test of their own, which turns this off)
 const { forTests } = await import('../server/server.js');

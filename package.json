@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "simulate": "node tools/simulate.js",
     "test": "node --experimental-test-module-mocks --test --test-isolation=none tests/*.test.js"
   },
   "dependencies": {

@@ -1,4 +1,5 @@
 
+import { guard } from './guard.js';
 import { Server } from 'socket.io';
 import { randomBytes } from 'node:crypto';
 import { env } from 'node:process';
@@ -47,6 +48,7 @@ const io = new Server(httpServer, {
   // really died is now noticed in about 25 s; socket.io's own settings take up to 45)
   pingInterval: 5000,
   pingTimeout: 20000,
+  maxHttpBufferSize: 2e5,       // (no message a game sends is near this: socket.io's own limit is five times it)
   cors: {
     origin: true,
     methods: ['GET', 'POST']
@@ -2538,6 +2540,8 @@ io.on('connection', (socket) => {
   // Who this connection is.  Usually itself; a browser that has come back after a refresh takes up the
   // seat (and the id) it had before.  seatToken is the secret that browser proves it with.
   let playerId = socket.id, seatToken = null, superseded = false;
+  // (what a connection may send, and how fast: server/guard.js.  RATE_LIMITS=0 leaves the limits off)
+  const guarded = guard(socket, { limits: env.RATE_LIMITS !== '0' });
   // The player's account, if they are signed in (server/accounts.js): from the session cookie the connection
   // came with, and after that whatever the game says (it signs in and out while connected)
   let account = socket.request ? db.userForSession(sessionTokenOf(socket.request)) : null;
@@ -2549,7 +2553,7 @@ io.on('connection', (socket) => {
     if (account?.id) { setOnline(account.id, connection, true); socket.join?.(userChannel(account.id)); }
   };
   { const user = account; account = null; signedInAs(user); }
-  socket.on('account', (data, callback) => {
+  guarded.on('account', (data, callback) => {
     signedInAs(data?.ticket ? accounts.userForTicket(data.ticket) : null);
     callback?.({ user: account });
   });
@@ -2562,13 +2566,13 @@ io.on('connection', (socket) => {
     try { callback?.({ success: true, ...work(data ?? {}), ...friendsList(account.id) }); }
     catch (error) { if (!(error instanceof AccountError)) console.error('Friends:', error); callback?.({ success: false, error: error instanceof AccountError ? error.message : 'Something went wrong' }); }
   };
-  socket.on('friends', friendly(() => ({})));
-  socket.on('friendAsk', friendly(({ username }) => { const asked = db.askFriend(account.id, username); friendsChanged(asked.id); return { asked }; }));
-  socket.on('friendAccept', friendly(({ userId }) => { if (db.acceptFriend(account.id, Number(userId))) friendsChanged(Number(userId)); return {}; }));
-  socket.on('friendRemove', friendly(({ userId }) => { if (db.removeFriend(account.id, Number(userId))) friendsChanged(Number(userId)); return {}; }));
+  guarded.on('friends', friendly(() => ({})));
+  guarded.on('friendAsk', friendly(({ username }) => { const asked = db.askFriend(account.id, username); friendsChanged(asked.id); return { asked }; }));
+  guarded.on('friendAccept', friendly(({ userId }) => { if (db.acceptFriend(account.id, Number(userId))) friendsChanged(Number(userId)); return {}; }));
+  guarded.on('friendRemove', friendly(({ userId }) => { if (db.removeFriend(account.id, Number(userId))) friendsChanged(Number(userId)); return {}; }));
 
   // COMING BACK AFTER A REFRESH: the browser says who it was; if its seat is being held, it has it again
-  socket.on('resume', (data, callback) => {
+  guarded.on('resume', (data, callback) => {
     const token = typeof data?.token === 'string' && data.token.length >= 16 && data.token.length <= 64 ? data.token : null;
     if (!token) return callback?.({ success: false });
     seatToken = token;
@@ -2604,7 +2608,7 @@ io.on('connection', (socket) => {
   });
 
   // ...their game has the race on screen again: the dog is theirs from here
-  socket.on('backInRace', (callback) => {
+  guarded.on('backInRace', (callback) => {
     const room = rooms.get(playerRooms.get(playerId)), player = room?.players.get(playerId);
     if (!room || !player?.away) return callback?.({ success: false });
     player.away = false;
@@ -2615,18 +2619,18 @@ io.on('connection', (socket) => {
   });
 
 
-  socket.on('watchLobbies', () => {
+  guarded.on('watchLobbies', () => {
     socket.join(LOBBY_BROWSER);
     io.to(socket.id).emit('lobbiesUpdated', getLobbies());
   });
 
-  socket.on('unwatchLobbies', () => {
+  guarded.on('unwatchLobbies', () => {
     socket.leave(LOBBY_BROWSER);
   });
 
   // HOST GAME
 
-  socket.on('hostGame', (data, callback) => {
+  guarded.on('hostGame', (data, callback) => {
     // Keep older clients compatible with the default map.
     if (typeof data === 'function') { callback = data; data = {}; }
     const mapId = data?.mapId ?? DEFAULT_MAP;
@@ -2694,7 +2698,7 @@ io.on('connection', (socket) => {
 
   // JOIN GAME
 
-  socket.on('joinGame', (data, callback) => {
+  guarded.on('joinGame', (data, callback) => {
     if (typeof callback !== 'function') return;
 
     const roomCode = String(data?.roomCode ?? '')
@@ -2798,7 +2802,7 @@ io.on('connection', (socket) => {
   });
 
   // A key for another player at this player's screen to join the same room with (joinGame's `couchKey`)
-  socket.on('couchKey', (callback) => {
+  guarded.on('couchKey', (callback) => {
     const room = rooms.get(playerRooms.get(playerId)), player = room?.players.get(playerId);
     if (!player || room.singlePlayer) return callback?.({ success: false, error: 'Not in a multiplayer game' });
     // (kept here, not on the player: everything on a player is sent to the whole room)
@@ -2807,7 +2811,7 @@ io.on('connection', (socket) => {
   });
 
   // Only the host can change the course, and only before loading starts.
-  socket.on('selectMap', (data, callback) => {
+  guarded.on('selectMap', (data, callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.status !== 'lobby') {
       return callback?.({ success: false, error: 'Not in a lobby' });
@@ -2826,7 +2830,7 @@ io.on('connection', (socket) => {
 
   // COMPUTER-CONTROLLED DOGS: how many, and how good (the host's choice, in the lobby)
 
-  socket.on('setBots', (data, callback) => {
+  guarded.on('setBots', (data, callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.status !== 'lobby') {
       return callback?.({ success: false, error: 'Not in a lobby' });
@@ -2842,7 +2846,7 @@ io.on('connection', (socket) => {
   });
 
   // The race's options (host only): the map mirrored (shared/raceRules.js)
-  socket.on('setRules', (data, callback) => {
+  guarded.on('setRules', (data, callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.status !== 'lobby') return callback?.({ success: false, error: 'Not in a lobby' });
     if (room.hostId !== playerId) return callback?.({ success: false, error: 'Only the host can change the race' });
@@ -2853,7 +2857,7 @@ io.on('connection', (socket) => {
 
   // SELECT DOG
 
-  socket.on('selectDog', (data, callback) => {
+  guarded.on('selectDog', (data, callback) => {
     const roomCode = playerRooms.get(playerId);
     const room = rooms.get(roomCode);
 
@@ -2914,7 +2918,7 @@ io.on('connection', (socket) => {
 
   // NEXT (host): go to the map vote now; anyone without a dog is given a free one at random
 
-  socket.on('skipToMapVote', (callback) => {
+  guarded.on('skipToMapVote', (callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.status !== 'lobby' || room.singlePlayer) {
       return callback?.({ success: false, error: 'Not in a lobby' });
@@ -2937,7 +2941,7 @@ io.on('connection', (socket) => {
 
   // BACK (host): call the map vote off; everyone is at character select again, with the dogs they picked (Tom, 2026-11-27:
   // "on map select the host should be able to go back")
-  socket.on('cancelMapVote', (callback) => {
+  guarded.on('cancelMapVote', (callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.status !== 'voting') return callback?.({ success: false, error: 'There is no map vote to go back from' });
     if (room.hostId !== playerId) return callback?.({ success: false, error: 'Only the host can go back' });
@@ -2951,7 +2955,7 @@ io.on('connection', (socket) => {
 
   // VOTE FOR A MAP
 
-  socket.on('voteMap', (data, callback) => {
+  guarded.on('voteMap', (data, callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.status !== 'voting' || !room.players.has(playerId)) {
       return callback?.({ success: false, error: 'There is no map vote running' });
@@ -2966,7 +2970,7 @@ io.on('connection', (socket) => {
 
   // START (host): close the map vote now and race on whatever is winning
 
-  socket.on('endMapVote', (callback) => {
+  guarded.on('endMapVote', (callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.status !== 'voting' || !room.players.has(playerId)) {
       return callback?.({ success: false, error: 'There is no map vote running' });
@@ -2980,7 +2984,7 @@ io.on('connection', (socket) => {
 
   // Which dog a player is looking at on the select screen, shown to the others
 
-  socket.on('hoverDog', (data) => {
+  guarded.on('hoverDog', (data) => {
     const room = rooms.get(playerRooms.get(playerId));
     const player = room?.players.get(playerId);
     const dog = DOGS.includes(data?.dog) ? data.dog : null;
@@ -2995,7 +2999,7 @@ io.on('connection', (socket) => {
 
   // CHANGE DOG: hand the dog back so someone else can take it
 
-  socket.on('changeDog', (callback) => {
+  guarded.on('changeDog', (callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     const player = room?.players.get(playerId);
 
@@ -3016,7 +3020,7 @@ io.on('connection', (socket) => {
 
   // READY / NOT READY
 
-  socket.on('setReady', (data, callback) => {
+  guarded.on('setReady', (data, callback) => {
     const roomCode = playerRooms.get(playerId);
     const room = rooms.get(roomCode);
 
@@ -3044,7 +3048,7 @@ io.on('connection', (socket) => {
 
   // START RACE
 
-  socket.on('startRace', (callback) => {
+  guarded.on('startRace', (callback) => {
     const room = rooms.get(playerRooms.get(playerId));
 
     if (!room || (room.status !== 'lobby' && room.status !== 'voting')) {
@@ -3067,7 +3071,7 @@ io.on('connection', (socket) => {
 
   // START A GRAND PRIX (host): four races, starting now
 
-  socket.on('startGrandPrix', (data, callback) => {
+  guarded.on('startGrandPrix', (data, callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || (room.status !== 'lobby' && room.status !== 'voting')) {
       return callback?.({ success: false, error: 'Room not available' });
@@ -3086,7 +3090,7 @@ io.on('connection', (socket) => {
 
   // CLIENT FINISHED LOADING
 
-  socket.on('raceLoaded', () => {
+  guarded.on('raceLoaded', () => {
     const roomCode = playerRooms.get(playerId);
     const room = rooms.get(roomCode);
 
@@ -3106,7 +3110,7 @@ io.on('connection', (socket) => {
 
   // PLAYER MOVEMENT
 
-  socket.on('playerMove', (data) => {
+  guarded.on('playerMove', (data) => {
     const roomCode = playerRooms.get(playerId);
     const room = rooms.get(roomCode);
 
@@ -3131,7 +3135,7 @@ io.on('connection', (socket) => {
   // LEAVE GAME
 
   // Lost for 5 s (the game counts): put the dog back at its last checkpoint
-  socket.on('requestRescue', (callback) => {
+  guarded.on('requestRescue', (callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     const player = room?.players.get(playerId);
     if (!room || room.status !== 'racing' || !player || player.finished) {
@@ -3142,7 +3146,7 @@ io.on('connection', (socket) => {
 
   // Fire / drop / eat whatever the dog is holding.
   // The item button is down (the thing is held behind the dog, where it can take a hit: guardedBy) or up again
-  socket.on('guardItem', (data) => {
+  guarded.on('guardItem', (data) => {
     const room = rooms.get(playerRooms.get(playerId));
     const player = room?.status === 'racing' ? room.players.get(playerId) : null;
     if (!player || player.finished) return;
@@ -3154,7 +3158,7 @@ io.on('connection', (socket) => {
 
   // A drift boost fired (the skid is the browser's: this is only counted, for achievements and challenges, and no more
   // often than a dog could earn one)
-  socket.on('driftBoost', () => {
+  guarded.on('driftBoost', () => {
     const room = rooms.get(playerRooms.get(playerId));
     const player = room?.status === 'racing' ? room.players.get(playerId) : null;
     if (!player?.tally || player.finished) return;
@@ -3163,7 +3167,7 @@ io.on('connection', (socket) => {
     player.tally.driftAt = at; player.tally.driftBoosts++;
   });
 
-  socket.on('useItem', () => {
+  guarded.on('useItem', () => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.status !== 'racing') return;
     const player = room.players.get(playerId);
@@ -3176,7 +3180,7 @@ io.on('connection', (socket) => {
   // On unless the server is started with VOICE_CHAT=0, when it ignores both messages (build the game
   // with VITE_VOICE_CHAT=0 as well, so that it does not offer the option).
   const voiceChatOn = () => env.VOICE_CHAT !== '0';
-  socket.on('setVoice', (data) => {
+  guarded.on('setVoice', (data) => {
     if (!voiceChatOn()) return;
     const room = rooms.get(playerRooms.get(playerId));
     const player = room?.players.get(playerId);
@@ -3185,7 +3189,7 @@ io.on('connection', (socket) => {
     io.to(room.code).emit('voiceChanged', { playerId: playerId, enabled: player.voice });
   });
 
-  socket.on('voiceSignal', (data) => {
+  guarded.on('voiceSignal', (data) => {
     if (!voiceChatOn()) return;
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || typeof data?.to !== 'string' || data.to === playerId || !room.players.has(data.to)) return;
@@ -3194,7 +3198,7 @@ io.on('connection', (socket) => {
   });
 
   // The race is over: take the whole room back to the lobby now rather than waiting for the timer.
-  socket.on('returnToLobby', (callback) => {
+  guarded.on('returnToLobby', (callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || !room.players.has(playerId) || room.status !== 'finished') {
       return callback?.({ success: false, error: 'The race is not over yet' });
@@ -3208,7 +3212,7 @@ io.on('connection', (socket) => {
   });
 
   // KICK OR BAN (host): { playerId, ban }
-  socket.on('kickPlayer', (data, callback) => {
+  guarded.on('kickPlayer', (data, callback) => {
     const room = rooms.get(playerRooms.get(playerId)), target = room?.players.get(data?.playerId);
     if (!room || room.hostId !== playerId) return callback?.({ success: false, error: 'Only the host can remove a player' });
     if (!target || target.bot || target.id === playerId || room.local) return callback?.({ success: false, error: 'That player is not in this game' });
@@ -3217,7 +3221,7 @@ io.on('connection', (socket) => {
   });
 
   // The room's password (host, at any time): { password }, empty for none.  Whoever is already in stays in
-  socket.on('setPassword', (data, callback) => {
+  guarded.on('setPassword', (data, callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.hostId !== playerId || room.singlePlayer) return callback?.({ success: false, error: 'Only the host can set a password' });
     room.password = roomPassword(data?.password);
@@ -3226,7 +3230,7 @@ io.on('connection', (socket) => {
   });
 
   // ...and let someone back in (host): { id } from the room's banned list
-  socket.on('unbanPlayer', (data, callback) => {
+  guarded.on('unbanPlayer', (data, callback) => {
     const room = rooms.get(playerRooms.get(playerId));
     if (!room || room.hostId !== playerId) return callback?.({ success: false, error: 'Only the host can do that' });
     room.banned = room.banned.filter(ban => ban.id !== data?.id);
@@ -3235,7 +3239,7 @@ io.on('connection', (socket) => {
   });
 
   // BACK TO THE LOBBY at any time.  Once the race is over, that is the whole room (as returnToLobby); before that, this player only
-  socket.on('toLobby', (callback) => {
+  guarded.on('toLobby', (callback) => {
     const room = rooms.get(playerRooms.get(playerId)), player = room?.players.get(playerId);
     if (!room || !player) return callback?.({ success: false, error: 'You are not in a room' });
     if (!IN_A_RACE.includes(room.status) || player.inLobby) return callback?.({ success: true });
@@ -3246,7 +3250,7 @@ io.on('connection', (socket) => {
   });
 
   // ...and back into the race from the lobby: the dog is theirs again once their game has the map on screen (backInRace)
-  socket.on('rejoinRace', (callback) => {
+  guarded.on('rejoinRace', (callback) => {
     const room = rooms.get(playerRooms.get(playerId)), player = room?.players.get(playerId);
     if (!room || !player?.inLobby || !IN_A_RACE.includes(room.status)) return callback?.({ success: false, error: 'There is no race to go back to' });
     player.inLobby = false;
@@ -3257,7 +3261,7 @@ io.on('connection', (socket) => {
   });
 
   // Which screen the player is on outside a race, for the others to see beside their name
-  socket.on('setWhere', (data) => {
+  guarded.on('setWhere', (data) => {
     const room = rooms.get(playerRooms.get(playerId)), player = room?.players.get(playerId);
     const where = ['lobby', 'garage', 'shop'].includes(data?.where) ? data.where : 'lobby';
     if (!player || player.where === where) return;
@@ -3265,7 +3269,7 @@ io.on('connection', (socket) => {
     updateLobby(room);
   });
 
-  socket.on('leaveGame', (callback) => {
+  guarded.on('leaveGame', (callback) => {
     leaveRoom(socket, playerId);
     callback?.({ success: true });
   });
@@ -3274,14 +3278,14 @@ io.on('connection', (socket) => {
 
   // The game's own account of a connection it lost, sent once it is back: whether its tab was in the background,
   // or the page was stuck (loading a map), tells a dropped Wi-Fi from a busy browser
-  socket.on('connectionReport', (data) => {
+  guarded.on('connectionReport', (data) => {
     const text = (value, max = 40) => typeof value === 'string' ? value.slice(0, max).replace(/[^\w .:-]/g, '') : null;
     const number = value => Number.isFinite(value) ? Math.round(value * 10) / 10 : null;
     connectionLog('Player reports a dropped connection:', { player: playerId, ...whereIs(playerId), reason: text(data?.reason), screen: text(data?.screen, 20),
       offlineSeconds: number(data?.offlineSeconds), tabHiddenSeconds: number(data?.hiddenSeconds), longestStallSeconds: number(data?.longestStallSeconds), online: data?.online === false ? 'no' : null });
   });
 
-  socket.on('disconnect', (reason) => {
+  guarded.on('disconnect', (reason) => {
     // (reason, from socket.io: 'ping timeout' = the game stopped answering (a stuck or background tab, or a
     // connection gone quiet); 'transport close' / 'transport error' = the connection itself was cut;
     // 'client namespace disconnect' = the game left on purpose; 'server namespace disconnect' = we closed it)

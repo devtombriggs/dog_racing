@@ -22,3 +22,11 @@ test('air tricks: one turn round, eased; the boost only for a spin finished befo
   // (a flat jump is 0.875 s in the air, but it is never offered a trick: LocalDog.js trickAir)
   assert.ok(TRICK.boost.speed <= START_BOOST.good.speed + 0.05 && TRICK.boost.seconds <= START_BOOST.good.seconds);
 });
+
+test('the race simulation: a dog gets round a course by itself, every lap timed, never stuck', async () => {
+  const { simulate } = await import('../tools/simulate.js');
+  const run = simulate({ mapId: 'speed_bowl', dog: 'gsp', level: 'hard' });
+  assert.ok(run.seconds > 60 && run.seconds < 240 && run.stuck === 0);
+  assert.equal(run.laps.length, 5);
+  assert.ok(Math.abs(run.laps.reduce((a, b) => a + b, 0) - run.seconds) < 0.2);
+});
