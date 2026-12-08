@@ -44,6 +44,8 @@ const NETWORK_INTERVAL = 0.05;     // seconds between telling the server where t
 //
 // The parts:  stage (RaceScene)  world (TrackWorld)  local (LocalDog)  remotes (RemoteDog by player id)
 //             chaseCamera  input  rescue  hud  and the pickups, items, specials and minimap.
+const QUIET_EVENTS = new Set(['playerMoved', 'raceProgress', 'raceStandings', 'botsMoved', 'playersMoved']);
+
 export class Race {
   // container: the element to draw in.  minimapCanvas: the course map's canvas.
   // session: the GameSession (the socket, the room, the race clock).  hud: the RaceHud to write to.
@@ -170,7 +172,11 @@ export class Race {
     // ---------------------------------
 
     this.#events = this.#serverEvents();
-    for (const [event, handler] of Object.entries(this.#events)) socket.on(event, handler);
+    // (each is noted for the performance readout, but for the ones that come many times a second)
+    for (const [event, handler] of Object.entries(this.#events)) {
+      if (!QUIET_EVENTS.has(event)) { const inner = handler; this.#events[event] = (...args) => { const began = performance.now(); try { return inner(...args); } finally { const took = performance.now() - began; this.perf.note(took > 8 ? `${event}(${took.toFixed(0)}ms)` : event); } }; }
+      socket.on(event, this.#events[event]);
+    }
 
     this.input = new PlayerInput({
       element: renderer.domElement,
@@ -204,6 +210,7 @@ export class Race {
   #remoteModelsPending = 0;
   #readySent = false;
   #events = null;
+  #warmAgain = null;
   #timer = null;
   #animationId = 0;
   #watched = null;          // the other dog the camera is behind, once this player is home (session.state.spectating)
@@ -222,6 +229,10 @@ export class Race {
     }
 
     this.#readySent = true;
+    // (everything built and on the graphics card before the race is said to be ready; and once more in the countdown, for
+    //  what finished loading late: an item's model, a special's clips)
+    this.stage.warmUp();
+    this.#warmAgain = setTimeout(() => { if (!this.#disposed) this.stage.warmUp(); }, 1500);
     if (this.resume) {
       // back in a race that is going: the server has been running the dog; take it over where it now is
       this.socket.emit('backInRace', (response) => {
@@ -549,6 +560,7 @@ export class Race {
     const { session, socket, hud, world, local, remotes, goldenBones, specials } = this;
     const player = local.group;
 
+    this.perf.lap('start');
     this.#timer.update();
     const delta = Math.min(this.#timer.getDelta(), 0.05);
     const seconds = performance.now() / 1000;
@@ -658,6 +670,7 @@ export class Race {
       const fov = settings.state.reducedMotion ? 75 : local.fov;
       this.chaseCamera.easeFov(zoom === 1 ? fov : 2 * Math.atan(Math.tan(fov * Math.PI / 360) / zoom) * 180 / Math.PI, delta);
       local.update(delta);
+      this.perf.lap('dog');
 
       // ---------------------------------
       // NETWORK UPDATES
@@ -689,7 +702,9 @@ export class Race {
     }
 
     // Special abilities: their clips, effects and timing, for every dog (after the dogs have moved)
+    this.perf.lap('others');
     specials.update(delta);
+    this.perf.lap('specials');
     // Jazz's stomp and what it does (after the dogs have been posed for this frame: it poses her itself)
     this.quake.update(delta);
     // The pug twins: the second dog and the rope (and, in their Trip Wire, out to the two edges of the road)
@@ -717,7 +732,9 @@ export class Race {
     this.chaseCamera.reach = specials.physics(watched?.id ?? local.id)?.giant ? 1.6 : specials.physics(watched?.id ?? local.id)?.camera ?? 1;         // (Nacho's Gigante Mode: back far enough to see all of him)
     this.chaseCamera.update(delta, watched ? false : Boolean(local.launchFlight), !watched && canMove && this.input.lookBack);
     if (settings.state.cameraShake && !settings.state.reducedMotion) this.quake.shake(this.stage.camera);
+    this.perf.lap('effects');
     this.stage.render();
+    this.perf.lap('draw');
     this.perf.frame(delta, settings.state.showPerf, () => [`dogs       ${remotes.size + 1}`, `net send   ${(1 / NETWORK_INTERVAL).toFixed(0)} Hz`]);
   };
 
@@ -756,6 +773,7 @@ export class Race {
     this.input.dispose();
     this.#timer.disconnect();
     this.perf.dispose();
+    clearTimeout(this.#warmAgain);
     this.stage.dispose();
   }
 }

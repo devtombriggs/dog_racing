@@ -135,6 +135,24 @@ export function createSpecials({ scene, resolve }) {
     e.copter?.setActive(false);
   }
 
+  // What a dog's special is drawn with, made when the dog joins the race and kept out of sight: the first time it is used
+  // nothing has to be built (RaceScene.warmUp then has its shaders ready too)
+  const PREPARE = {
+    jet: e => (e.spec.look === 'ears' ? (e.copter ??= createEarCopter({ model: e.model })) : (e.jets ??= createJetPaws({ dog: e.model, size: 1 }))),
+    flash: e => (e.lightning ??= createLightning({ scene })),
+    zoomies: e => (e.whirl ??= createZoomiesWhirl({ dog: e.group, size: 1 })),
+    wave: e => (e.wave ??= createSurfWave({ dog: e.group, size: 1 })),
+    rugby: e => (e.rugby ??= createRugbyKit({ scene, model: e.model, shirt: e.dogId === 'casper' })),
+    dragon: e => (e.dragon ??= createDragon({ scene })),
+    berries: e => (e.berries ??= createBerryTrail({ scene })),
+    ship: e => (e.ship ??= createShip({ group: e.group, size: e.size })),
+    lion: e => (e.lion ??= createLionSpirit({ scene, group: e.group, size: e.size })),
+    reap: e => (e.trail ??= createTrail({ scene, look: 'spectre' })),
+    ancestors: e => (e.spirits ??= createSpirits({ scene, group: e.group })),
+    grenades: e => (e.dash ??= createTrail({ scene, look: 'dash' })),
+  };
+  const prepare = (e) => { if (!e.model) return; try { PREPARE[e.spec.kind]?.(e); } catch (error) { console.warn(`[Specials] ${e.dogId} could not be made ready:`, error); } };
+
   return {
     register(id, { dogId, group, model, mixer, animations = [], getAction, setAction, own = false }) {
       const spec = SPECIALS[dogId];
@@ -143,6 +161,7 @@ export function createSpecials({ scene, resolve }) {
         state: null, override: false, jets: null, whirl: null, wave: null, flock: null, team: null, teamGltf: null, birdGltf: null };
       entries.set(id, e);
       e.own = spec; e.size = model?.scale.x ?? 1;
+      prepare(e);
       // (a dog that is given other dogs' specials: their clips, their birds and their team, ready before they are wanted)
       if (spec.borrows) {
         for (const urls of Object.values(BORROWED)) for (const url of urls) load(url).then(g => { if (g && entries.get(id) === e) for (const c of g.animations) if (SPECIAL_CLIP.test(c.name) && !e.clips[c.name]) e.clips[c.name] = turnsOnly(c); });

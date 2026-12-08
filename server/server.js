@@ -2297,7 +2297,9 @@ function addBots(room) {
     const taken = [...room.players.values()];
     const free = DOGS.filter(dog => !taken.some(other => other.dog === dog));
     if (!free.length) break;
-    const dog = free[Math.min(free.length - 1, Math.floor(Math.random() * free.length))];
+    // (BOT_DOGS=leo,grim: for testing, the computer's dogs are these first, in this order)
+    const asked = (env.BOT_DOGS ?? '').split(',').find(id => free.includes(id));
+    const dog = asked ?? free[Math.min(free.length - 1, Math.floor(Math.random() * free.length))];
     let slot = 0;
     while (taken.some(other => other.slot === slot)) slot += 1;
     const bot = createPlayer(`bot-${room.code}-${slot}`, 'CPU', slot);       // (the board reads "CPU — Meela")

@@ -1,3 +1,4 @@
+import { glowLamp } from '../abilities/glow.js';
 import * as THREE from 'three';
 import { kit, plain, shiny, gold, painted, paint, lathe, rounded, ball, reshape, fluff, flower } from './kit.js';
 import { pool, dotMaterial } from '../game/dogs/driftEffects.js';
@@ -223,7 +224,7 @@ export const GEAR_COATS = {
 // Grim's: a purple light under his cloak, and wisps of ghost-fire that rise off him wherever he is (more as he runs)
 export function grimFx() {
   const holder = new THREE.Group(); holder.name = 'GrimFx';
-  const lamp = new THREE.PointLight(0x8a2be2, 0, 8, 1.6); lamp.position.set(0, 0.9, 0); holder.add(lamp);
+  const lamp = glowLamp(0x8a2be2, 0, 8); lamp.position.set(0, 0.9, 0); holder.add(lamp);
   let wisps = null, owed = 0, time = 0;
   const at = new THREE.Vector3(), speedOf = new THREE.Vector3(), place = new THREE.Vector3();
   const rnd = spread => (Math.random() - 0.5) * 2 * spread;
@@ -248,7 +249,7 @@ export function grimFx() {
 }
 export function revenantFx() {
   const holder = new THREE.Group(); holder.name = 'RevenantFx';
-  const lamp = new THREE.PointLight(0xff1a12, 0, 9, 1.6); lamp.position.set(0, 0.7, 0.2); holder.add(lamp);
+  const lamp = glowLamp(0xff1a12, 0, 9); lamp.position.set(0, 0.7, 0.2); holder.add(lamp);
   let dust = null, sparks = null, owedDust = 0, owedSparks = 0, time = 0;
   const at = new THREE.Vector3(), speedOf = new THREE.Vector3(), place = new THREE.Vector3();
   const rnd = spread => (Math.random() - 0.5) * 2 * spread;

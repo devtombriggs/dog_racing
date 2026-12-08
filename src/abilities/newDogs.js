@@ -59,6 +59,10 @@ export function createVolleys({ scene }) {
     }
     if (kind === 'cannon') for (let i = 0; i < 10; i++) { speed.set(rnd(2), 1 + Math.random() * 2, rnd(2)); smoke.emit(position, speed, 0.9, 0x555a66); }
   }
+  // (one of each thing that is thrown, kept out of sight, so that its shaders are built before the race: RaceScene.warmUp)
+  const samples = new THREE.Group(); samples.visible = false; samples.name = 'volley-samples';
+  samples.add(new THREE.Mesh(ballGeometry, ballMaterial), makeSpear(), makeGrenade(), berries.make());
+  scene.add(samples);
   return {
     fire(from, target, seconds, kind = 'berry') {
       if (!from || !target) return;

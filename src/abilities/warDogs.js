@@ -1,6 +1,7 @@
 // What the specials of the four dogs of 2026-12-08 look like (the rules are shared/specials.js; the server decides who is
 // hit): Leo's golden lion, Grim's spectral run and his scythe, the spirits that run with Aztec, the smoke of Sarge's dash.
 // (Aztec's spears and Sarge's grenades fly as Berri's berries and Blackbeard's cannonballs do: newDogs.js createVolleys.)
+import { glowLamp } from './glow.js';
 import * as THREE from 'three';
 import { pool, dotMaterial } from '../game/dogs/driftEffects.js';
 
@@ -64,7 +65,7 @@ export function createLionSpirit({ scene, group, size = 1 }) {
     add(new THREE.SphereGeometry(0.3, 10, 8), bright, [0, -1.35, 0.12], leg, null, [1, 0.6, 1.3]);
     return leg;
   });
-  const lamp = new THREE.PointLight(0xffa520, 0, 16, 1.5); lamp.position.set(0, 1.6, 0.6); lion.add(lamp);
+  const lamp = glowLamp(0xffa520, 0, 16); lamp.position.set(0, 1.6, 0.6); lion.add(lamp);
   group.add(lion);
   const embers = pool(scene, 220, dotMaterial({ size: 0.3, glow: true, grow: -0.4, opacity: 1 }), { gravity: -1.5, drag: 1.2 });
   const at = new THREE.Vector3(), speed = new THREE.Vector3();
@@ -110,7 +111,7 @@ const TRAILS = {
 export function createTrail({ scene, look = 'spectre' }) {
   const L = TRAILS[look] ?? TRAILS.spectre;
   const dots = pool(scene, 240, dotMaterial({ size: L.size, glow: L.glow, grow: L.glow ? -0.5 : 2.2, opacity: L.glow ? 1 : 0.4 }), { gravity: L.gravity, drag: 1.6 });
-  const lamp = L.lamp ? new THREE.PointLight(L.lamp, 0, 12, 1.6) : null;
+  const lamp = L.lamp ? glowLamp(L.lamp, 0, 12) : null;
   if (lamp) scene.add(lamp);
   const at = new THREE.Vector3(), speed = new THREE.Vector3();
   let on = false, owed = 0, time = 0;
@@ -235,7 +236,7 @@ export function createSpirits({ scene, group }) {
   const ringGeometry = geo(new THREE.RingGeometry(2.6, 2.9, 48).rotateX(-Math.PI / 2)), ringMaterial = ghostly(0x4fd8ff, 0.5); owned.push(ringMaterial);
   const ring = new THREE.Mesh(ringGeometry, ringMaterial); ring.position.y = 0.08; ring.renderOrder = 3; host.add(ring);
   const glyph = geo(new THREE.RingGeometry(1.9, 2.0, 6).rotateX(-Math.PI / 2)), glyphMesh = new THREE.Mesh(glyph, ringMaterial); glyphMesh.position.y = 0.09; host.add(glyphMesh);
-  const lamp = new THREE.PointLight(0x4fd8ff, 0, 14, 1.6); lamp.position.set(0, 1.6, 0); host.add(lamp);
+  const lamp = glowLamp(0x4fd8ff, 0, 14); lamp.position.set(0, 1.6, 0); host.add(lamp);
   group.add(host);
   const motes = pool(scene, 160, dotMaterial({ size: 0.26, glow: true, grow: -0.4, opacity: 1 }), { gravity: -1.6, drag: 1.4 });
   const at = new THREE.Vector3(), speed = new THREE.Vector3();

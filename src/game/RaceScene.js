@@ -74,6 +74,28 @@ export class RaceScene {
     this.renderer.render(this.scene, this.camera);
   }
 
+  // Everything in the scene drawn once, into one pixel, whether or not it is showing or in view: so that every shader is
+  // built and every model and picture is on the graphics card before the race, and not the first time each is seen.
+  // (2026-12-08: the first use of each dog's special froze the race for half a second and more while its effect was built)
+  warmUp() {
+    const { renderer, scene, camera } = this, hidden = [], culled = [];
+    scene.traverse((object) => {
+      if (!object.visible) { hidden.push(object); object.visible = true; }
+      if (object.frustumCulled) { culled.push(object); object.frustumCulled = false; }
+    });
+    const view = renderer.getViewport(new THREE.Vector4()), scissor = renderer.getScissor(new THREE.Vector4()), test = renderer.getScissorTest();
+    try {
+      renderer.setViewport(0, 0, 1, 1); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
+      renderer.render(scene, camera);
+    } catch (error) {
+      console.warn('[Race] warm-up failed:', error);
+    } finally {
+      renderer.setViewport(view); renderer.setScissor(scissor); renderer.setScissorTest(test);
+      for (const object of hidden) object.visible = false;
+      for (const object of culled) object.frustumCulled = true;
+    }
+  }
+
   dispose() {
     this.resizeObserver.disconnect();
     this.stopSettings?.();

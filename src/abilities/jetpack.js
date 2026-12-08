@@ -12,6 +12,7 @@
 // The flames point down and back from the dog (thrust, not along the paw), each a white-hot core in
 // an orange flame, flickering; sparks spray out behind, a little smoke trails off, and a warm light
 // flickers under him.  Everything is additive and not tone-mapped, so it glows in the game's ACES look.
+import { glowLamp } from './glow.js';
 import * as THREE from 'three';
 
 const PAWS = [['paw.L', 'pawL'], ['paw.R', 'pawR'], ['hindpaw.L', 'hindpawL'], ['hindpaw.R', 'hindpawR']];
@@ -84,7 +85,7 @@ export function createJetPaws({ dog, size = 1 } = {}) {
   });
   let smokeNext = 0, smokeCarry = 0;
 
-  const light = new THREE.PointLight(0xff8a3a, 0, 7 * size, 2);
+  const light = glowLamp(0xff8a3a, 0, 7 * size);
   group.add(light);
 
   let active = false, power = 0, t = 0;
