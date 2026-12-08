@@ -11,3 +11,14 @@ test('settings: only what a setting may be is kept, and anything else falls back
   assert.deepEqual(Object.keys(QUALITY), ['low', 'medium', 'high', 'ultra']);
   assert.ok(QUALITY.low.scale * QUALITY.low.dpr < QUALITY.medium.scale * QUALITY.medium.dpr && QUALITY.high.dpr < QUALITY.ultra.dpr);
 });
+
+test('air tricks: one turn round, eased; the boost only for a spin finished before the ground, and smaller than a good start', async () => {
+  const { TRICK, trickSpin, trickLanded, START_BOOST } = await import('../shared/kartFeel.js');
+  assert.equal(trickSpin(0), 0);
+  assert.ok(Math.abs(trickSpin(TRICK.seconds) - Math.PI * 2) < 1e-9 && Math.abs(trickSpin(9) - Math.PI * 2) < 1e-9);
+  assert.ok(trickSpin(TRICK.seconds / 2) > 3 && trickSpin(TRICK.seconds / 2) < 3.3);
+  assert.equal(trickLanded(TRICK.seconds - 0.01), false);
+  assert.equal(trickLanded(TRICK.seconds), true);
+  // (a flat jump is 0.875 s in the air, but it is never offered a trick: LocalDog.js trickAir)
+  assert.ok(TRICK.boost.speed <= START_BOOST.good.speed + 0.05 && TRICK.boost.seconds <= START_BOOST.good.seconds);
+});

@@ -8,7 +8,7 @@ import { PAD_KICK, stackBoosts } from '../../../shared/items.js';
 import { SLALOM } from '../../../shared/slalom.js';
 import { DRIFT, AUTO_DRIFT, DRIFT_ARC, driftPerks, driftCanStart, driftArc, driftSteering, driftStep, driftChargeRate, driftTier, driftBoost, driftBoostNow, driftSpeedNow, driftSlip, autoDriftHeld, autoDriftCurvature } from '../../../shared/drift.js';
 import { DRIFT_HUD_COLOURS } from './driftEffects.js';
-import { SLIPSTREAM, START_BOOST, inWake, slipstreamStep, burstNow } from '../../../shared/kartFeel.js';
+import { TRICK, trickSpin, trickLanded, SLIPSTREAM, START_BOOST, inWake, slipstreamStep, burstNow } from '../../../shared/kartFeel.js';
 import { createWindStreaks } from './windStreaks.js';
 import { sfx } from '../../audio/sfx.js';
 import { coinPace } from '../../../shared/trackCoins.js';
@@ -201,6 +201,12 @@ export class LocalDog extends DogAvatar {
 
   tryJump() {
     const { session, specials, world } = this.race;
+    // (already in the air, off a kicker or out over a drop: an air trick, shared/kartFeel.js TRICK)
+    if (this.isJumping && this.trickAir && !this.trick && session.raceGo && !session.raceFinished && performance.now() >= this.stunUntil && !specials.physics(this.id)) {
+      this.trick = { startedAt: performance.now() };
+      sfx.play('item');
+      return;
+    }
     if (
       !session.raceGo ||
       session.raceFinished ||
@@ -215,6 +221,7 @@ export class LocalDog extends DogAvatar {
 
     this.isJumping = true;
     this.isLanding = false;
+    this.trickAir = false; this.trick = null;
     this.jumpedFromOffTrack = this.offTrack || this.inBog;
     const steepHop = world.steepRun && this.slope < STEEP_JUMP.below;
     this.verticalVelocity = steepHop ? STEEP_JUMP.force : JUMP.force;
@@ -230,6 +237,7 @@ export class LocalDog extends DogAvatar {
   }
 
   #groundJump() {
+    this.trickAir = false; this.trick = null;
     this.jumpHeight = this.verticalVelocity = 0;
     this.isJumping = this.isLanding = false;
   }
@@ -354,7 +362,7 @@ export class LocalDog extends DogAvatar {
     this.stunLength = stunMs;
     sfx.play('hit');
     this.race.input.rumble(1, 350);
-    this.stunUntil = performance.now() + stunMs;
+    this.stunUntil = performance.now() + stunMs; this.trick = null;        // (knocked out of an air trick)
     this.currentSpeed *= 0.15;
     this.padKick = null;
     this.#endDrift(false, true);
@@ -587,7 +595,8 @@ export class LocalDog extends DogAvatar {
   spinIfStunned() {
     if (!this.model) return;
     const stunLeft = this.stunUntil - performance.now();
-    this.model.rotation.y = stunLeft > 0 ? (1 - stunLeft / this.stunLength) * Math.PI * 4 : 0;
+    this.model.rotation.y = stunLeft > 0 ? (1 - stunLeft / this.stunLength) * Math.PI * 4
+      : this.trick && this.isJumping ? trickSpin((performance.now() - this.trick.startedAt) / 1000) : 0;       // (or an air trick)
   }
 
   // Before GO and after the finish: stand where it is
@@ -735,6 +744,7 @@ export class LocalDog extends DogAvatar {
       this.isLanding = false;
       this.jumpedFromOffTrack = false;
       this.verticalVelocity = coastalGround.hop;
+      this.trickAir = true; this.trick = null;
       this.jumpGravity = JUMP.gravity;
       if (!this.race.specials.animating(this.id)) { this.play('Jump'); if (this.currentAction === this.actions.Jump) this.currentAction.time = 0.2; }
     }
@@ -1136,11 +1146,20 @@ export class LocalDog extends DogAvatar {
       if (this.jumpHeight <= 0 && this.groundY - under > 0.15) {
         this.jumpHeight += this.groundY - under;
         this.groundY = under;
+        if (!this.jumpedFromOffTrack) this.trickAir = true;        // (out over a drop: long enough in the air for a trick)
       } else if (this.jumpHeight <= 0) {
         this.jumpHeight = 0;
         this.verticalVelocity = 0;
         this.isJumping = false;
         this.ringHop = 0;
+        // an air trick, finished before the ground: a small boost
+        if (this.trick && trickLanded((performance.now() - this.trick.startedAt) / 1000) && performance.now() >= this.stunUntil && !this.offTrack) {
+          this.#startBurst(TRICK.boost);
+          this.skid.burst(1, false);
+          sfx.play('boost');
+          this.race.input.rumble(0.4, 160);
+        }
+        this.trickAir = false; this.trick = null;
 
         // Landing at a run goes straight back into the stride; only a
         // standing jump plays the settle-and-stand landing

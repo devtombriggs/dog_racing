@@ -70,4 +70,16 @@ export function startVerdict({ pressedAt, twoAt }) {
 export const burstNow = (burst, left) => (!burst || left <= 0 ? 1 : 1 + (burst.speed - 1) * Math.min(1, left / burst.easeOut));
 
 // ON-TRACK FEEDBACK that is the same for everyone
+// AIR TRICKS (2026-12-08): off a kicker, or a jump that carries out over ground that drops away, Jump pressed again in the
+// air spins the dog once round.  Land with the spin finished: a small boost.  Land part way through: nothing.  A jump on
+// the flat is never long enough to be offered one (so it is not a way to go faster down a straight).
+export const TRICK = { seconds: 0.45, boost: { speed: 1.2, seconds: 0.8, easeOut: 0.4, quick: 3, kick: 0.25 } };
+/** How far round (radians) the dog has spun, `elapsed` seconds into its trick: once round, eased at both ends */
+export function trickSpin(elapsed) {
+  const t = Math.min(1, Math.max(0, elapsed / TRICK.seconds));
+  return (t * t * (3 - 2 * t)) * Math.PI * 2;
+}
+/** landing: did the trick earn its boost? */
+export const trickLanded = elapsed => elapsed >= TRICK.seconds;
+
 export const FINAL_LAP = { musicRate: 1.12, bannerMs: 1600 };
