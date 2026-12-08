@@ -9,7 +9,7 @@ export function GameSettings({ inRace = false }) {
   return (
     <div className="zr-settings">
       <div className="zr-settings__row" role="radiogroup" aria-label="Picture quality">
-        <span>Picture quality<small>Lower runs faster on a slow computer or phone{inRace ? ' · smooth edges change next race' : ''}</small></span>
+        <span>Picture quality<small>Lower runs faster on a slow computer or phone. Low has no shadows; High and Ultra are sharper and can glow{inRace ? ' · smooth edges and shadows change next race' : ''}</small></span>
         <span className="zr-settings__choices">
           {Object.entries(QUALITY).map(([id, q]) => (
             <button key={id} role="radio" aria-checked={s.quality === id} className={`zr-btn zr-btn--small${s.quality === id ? ' zr-btn--yellow' : ' zr-btn--quiet'}`} onClick={() => settings.set({ quality: id })}>{q.name}</button>

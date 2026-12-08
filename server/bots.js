@@ -26,6 +26,7 @@ import { WENDOVER, woodlandWaterAt, woodlandDogY, woodlandSwimMultiplier } from 
 import { BURROWS } from '../shared/burrows.js';
 import frostpeak from '../shared/frostpeak.json' with { type: 'json' };
 import { BOT_LEVELS } from '../shared/botLevels.js';
+import { TRICK } from '../shared/kartFeel.js';
 
 // How the dog of a player who has dropped out for a moment is driven until they are back: a steady jog
 // up the middle of the road, round what is in the way and over what has to be jumped, touching nothing.
@@ -271,6 +272,7 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
   let s = 0, lateral = 0, sideSpeed = 0, speed = 0, yaw = 0, hint = -1;
   let position = [0, 0, 0], groundY = 0, slope = 0;
   let jumpHeight = 0, jumpSpeed = 0, jumpGravity = JUMP.gravity, jumping = false, ringHop = 0, airborneAt = -1e9;
+  let trick = false;         // spinning in the air off a kicker ramp: a boost when it lands (lost if it is hit first)
   // its clocks, in seconds of its own running time
   let specialBegan = 0;        // when its special last started (Enzo's bounces are counted from it)
   // Drifting (shared/drift.js), toned down for a computer dog by its level's `drift`:
@@ -310,7 +312,7 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
     lateral = clamp(found.lateral, -reach, reach);
     sideSpeed = 0; yaw = rotation; hint = -1; skid = null; inBend = false;
     position = [...at]; groundY = at[1];
-    jumpHeight = jumpSpeed = 0; jumping = false; ringHop = 0;
+    jumpHeight = jumpSpeed = 0; jumping = false; ringHop = 0; trick = false;
     if (change) {                          // a landing, a respawn, the far end of a burrow: { speed, seconds, running }
       effect = { speed: change.speed, until: time + change.seconds };
       attempt += 1;                        // (a fresh go at whatever it got wrong)
@@ -618,7 +620,8 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
     hint = ground.hint;
 
     // ----- a kicker ramp under it: up into the air (Squelch Hollow)
-    if (ground.hop && !jumping && time >= stunUntil && speed > 4) { jumping = true; jumpSpeed = ground.hop; jumpGravity = JUMP.gravity; }
+    // (and, as a player may, a spin in the air for a boost on landing: shared/kartFeel.js TRICK.  How often is its level's)
+    if (ground.hop && !jumping && time >= stunUntil && speed > 4) { jumping = true; jumpSpeed = ground.hop; jumpGravity = JUMP.gravity; trick = Math.random() < (L.tricks ?? 0); }
 
     // ----- how fast
     // (Ralph and Barney flying and Enzo bouncing get the pads they pass over: Tom, 2026-11-27, Ralph's special was "slower
@@ -715,7 +718,14 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
       airborneAt = time;
       jumpSpeed -= jumpGravity * dt;
       jumpHeight += jumpSpeed * dt;
-      if (jumpHeight <= 0) { jumpHeight = jumpSpeed = 0; jumping = false; ringHop = 0; }
+      if (jumpHeight <= 0) {
+        jumpHeight = jumpSpeed = 0; jumping = false; ringHop = 0;
+        if (trick && time >= stunUntil && !(skidBoost && skidBoost.until - time > TRICK.boost.seconds)) {
+          skidBoost = { ...TRICK.boost, until: time + TRICK.boost.seconds + TRICK.boost.easeOut };
+          if (speed > 0 && speed < sprintSpeed * TRICK.boost.speed) speed = Math.min(sprintSpeed * TRICK.boost.speed, speed + sprintSpeed * (TRICK.boost.speed - 1) * TRICK.boost.kick);
+        }
+        trick = false;
+      }
     } else if (route.bounce && !world.special && !finishing && route.ringAt(position[0], position[2], ground.swimming && time - airborneAt > 0.15)) {
       // (just down from a bounce it is on the ring, not in the water: only a dog that has been swimming a moment cannot get on)
       // a rubber ring under it: thrown up and on at full pace
@@ -770,7 +780,7 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
   return {
     place, step,
     /** Knocked over: nearly stopped, and slow until it is back on its paws. */
-    hit(stunMs) { stunUntil = time + stunMs / 1000; speed *= 0.15; boneUntil = -1; boneBoosts = []; kick = null; skid = skidBoost = null; },
+    hit(stunMs) { stunUntil = time + stunMs / 1000; speed *= 0.15; boneUntil = -1; boneBoosts = []; kick = null; skid = skidBoost = null; trick = false; },
     /** A golden bone (the item, or one off the road). */
     boost() {
       boneUntil = time + BONE_BOOST.duration + BONE_BOOST.easeOut;

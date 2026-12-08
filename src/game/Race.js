@@ -234,6 +234,8 @@ export class Race {
     //  what finished loading late: an item's model, a special's clips)
     // (scenery that is many copies of one thing, dealt out into squares of the map so that what is out of view is not drawn)
     this.herds = chunkHerds(this.stage.scene);
+    // (Low picture quality: no shadows, whatever the map set up.  Before the warm-up, so its shaders are the right ones)
+    if (settings.quality.shadows === false) this.stage.renderer.shadowMap.enabled = false;
     this.stage.warmUp();
     this.#warmAgain = setTimeout(() => { if (this.#disposed) return; this.herds?.settle(); this.stage.warmUp(); }, 1500);
     if (this.resume) {

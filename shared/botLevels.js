@@ -21,6 +21,7 @@ export const BOT_LEVELS = {
     itemSense: 0,          // 0: uses items at random; 1: when they will do some good; 2: aims and saves them
     pickups: 0.5,          // chance it goes for a Treat Box or a Golden Bone it could reach
     dodges: false,         // steers round chew toys
+    tricks: 0.1,           // chance it spins in the air off a kicker ramp, for the boost on landing (shared/kartFeel.js)
     // Too far in front of the players (Tom, 2026-12-02: "we never want the CPU to be so far ahead, if 2 humans are way behind,
     // make more mistakes"): this many metres ahead of the best-placed player it begins to ease off and to run worse, and at
     // `full` metres it is `slow` of its pace down, wanders `wander` times as much and gets jumps and skids wrong `mistakes`
@@ -37,14 +38,14 @@ export const BOT_LEVELS = {
   medium: {
     name: 'Medium',
     pace: 0.93, line: 0.3, wander: 0.18, foresight: 0.7, jumpMiss: 0.04, platformMiss: 0.07, reaction: [0.25, 0.6],
-    itemDelay: [1, 4], itemSense: 1, pickups: 0.8, dodges: true,
+    itemDelay: [1, 4], itemSense: 1, pickups: 0.8, dodges: true, tricks: 0.35,
     holdBack: { from: 25, full: 100, slow: 0.22, wander: 2, mistakes: 3 },
     drift: { chance: 0.5, seconds: 1.3, wall: 0.14 },
   },
   hard: {
     name: 'Hard',
     pace: 1, line: 0.7, wander: 0.05, foresight: 1.2, jumpMiss: 0.005, platformMiss: 0.035, reaction: [0.05, 0.25],
-    itemDelay: [0.3, 1.2], itemSense: 2, pickups: 1, dodges: true,
+    itemDelay: [0.3, 1.2], itemSense: 2, pickups: 1, dodges: true, tricks: 0.7,
     drift: { chance: 0.75, seconds: 1.6, wall: 0.07 },
   },
   // (2026-12-08: as Hard, driven better still: tighter lines, no hesitation, nearly every bend skidded and seldom wrong.  No
@@ -52,7 +53,7 @@ export const BOT_LEVELS = {
   expert: {
     name: 'Expert',
     pace: 1, line: 0.85, wander: 0.02, foresight: 1.6, jumpMiss: 0, platformMiss: 0.015, reaction: [0, 0.12],
-    itemDelay: [0.2, 0.8], itemSense: 2, pickups: 1, dodges: true,
+    itemDelay: [0.2, 0.8], itemSense: 2, pickups: 1, dodges: true, tricks: 0.95,
     drift: { chance: 0.95, seconds: 1.9, wall: 0.025 },
   },
 };

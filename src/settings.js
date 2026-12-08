@@ -11,7 +11,8 @@ const KEY = 'zoomies.settings';
 // is 2 to 3: drawing them all is what costs).  `smooth`: anti-aliased edges (decided when a race is built).
 // `effects`: the share of an effect's particles that are drawn.
 export const QUALITY = {
-  low: { name: 'Low', scale: 0.7, dpr: 1, smooth: false, effects: 0.5 },
+  // (Low also draws no shadows: on a map with them the whole scene is drawn twice a frame.  Decided as a race loads)
+  low: { name: 'Low', scale: 0.7, dpr: 1, smooth: false, effects: 0.5, shadows: false },
   medium: { name: 'Medium', scale: 1, dpr: 1, smooth: true, effects: 1 },
   // (glow: bright lights and effects bleed a little into the picture round them, src/game/RaceScene.js.  It is a second
   // pass over the whole picture, so only on the two higher settings, and the player can turn it off)
