@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { switchAction, collectBones } from './animation.js';
 import { createDuo } from './duo.js';
+import { mergeDogParts } from './mergeParts.js';
 
 // A dog in the race as you see it: its place in the scene, its model and the clips it plays.
 // LocalDog (the player's own) and RemoteDog (everyone else's) build on this.
@@ -35,6 +36,9 @@ export class DogAvatar {
 
         const model = gltf.scene;
         model.scale.setScalar(this.config.scale);
+        // (a dog of many plain-coloured parts is drawn as one: mergeParts.js.  Not Nacho, whose own hat and poncho are
+        //  put away by name when he wears others: cosmetics.js PUT_AWAY)
+        if (!this.config.keepParts) mergeDogParts(model);
         if (castShadow) {
           model.traverse(object => { if (object.isMesh) object.castShadow = true; });
         }

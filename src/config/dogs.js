@@ -354,6 +354,7 @@ export const DOGS = {
     gaitSpeed: { Walk: 0.95, Trot: 1.62, Run: 2.85, Sprint: 4.43 }
   },
   nacho: {
+    keepParts: true,       // (his own hat and poncho are put away by name: game/dogs/mergeParts.js leaves his parts be)
     name: 'Nacho (Chihuahua)',
     displayName: DOG_NAMES.nacho,
     breed: 'Chihuahua',
