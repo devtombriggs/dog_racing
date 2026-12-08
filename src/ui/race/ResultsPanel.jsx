@@ -76,6 +76,7 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
   const clockNow = useClock(over || raceEndsAt !== null);
   const [watching, setWatching] = useState(false);
   const running = standings.filter(entry => !entry.finished && entry.playerId !== socketId);
+  const mine = standings.find(entry => entry.playerId === socketId), knockout = Boolean(session?.state?.room?.rules?.knockout);
   const canWatch = buttons && finishTime !== null && !over && running.length > 0;
   const watchingNow = watching && canWatch;
   useEffect(() => {
@@ -121,7 +122,7 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
 
       {!(table && grandPrix.final) && (
         <>
-          <h2>{finishTime !== null ? 'Race Complete!' : 'Race Over'}</h2>
+          <h2>{mine?.out ? 'Knocked Out!' : knockout && mine?.place === 1 ? 'Last Dog Standing!' : finishTime !== null ? 'Race Complete!' : 'Race Over'}</h2>
           {finishTime === null && <p>Time ran out before you finished</p>}
           {/* a time trial (game/ghost.js): against this player's own best run on the map */}
           {finishTime !== null && ghost?.beaten && <p><b>New best time!</b> That run is your ghost now.</p>}
@@ -129,7 +130,8 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
         </>
       )}
 
-      {finishTime !== null && !(table && grandPrix.final) && <div className="race-results__time">{formatTime(finishTime)}</div>}
+      {/* (Last Dog Standing: the place is the result, not a time) */}
+      {finishTime !== null && !(table && grandPrix.final) && <div className="race-results__time">{knockout ? (mine ? ordinal(mine.place) : '') : formatTime(finishTime)}</div>}
 
       {coins && (coins.race > 0 || coins.grandPrix > 0) && (
         <p className="race-results__coins" role="status">
