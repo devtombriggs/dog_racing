@@ -51,11 +51,11 @@ export const RARITY = {
 // Who cannot wear what (Blackbeard and Revenant wear their own on head and back, which a thing from the Shop takes the place
 // of: src/config/dogs.js `gear`): Merlin has a hat and a robe of his own; Jimmy wears his suit and pulls his cart; Enzo slides on his
 // belly, the twins ride each other and Jimmy has his wheels, so none of those three has any use for something to skid on
-const NO_HAT = ['merlin'], NO_COAT = ['merlin', 'jimmy', 'revenant'], NO_RIDE = ['enzo', 'baz_naz', 'jimmy'];
+const NO_HAT = ['merlin'], NO_COAT = ['merlin', 'jimmy', 'revenant', 'leo', 'grim', 'aztec', 'sarge'], NO_RIDE = ['enzo', 'baz_naz', 'jimmy'];
 const worn = (slot, rarity, notDogs) => (id, name, blurb, extra = {}) => ({ id, kind: 'accessory', slot, rarity, name, blurb, price: RARITY[rarity].price, ...(notDogs ? { notDogs } : {}), ...extra });
 /** What a dog costs, by its tier */
 export const DOG_PRICE = { standard: 5000, rare: 7500, legend: 10000 };
-const DOG_TITLE = { ziggy: 'Ziggy', barney: 'Barney', nacho: 'Nacho', berri: 'Berri', roxy: 'Roxy', merlin: 'Merlin', blackbeard: 'Blackbeard', revenant: 'Revenant' };
+const DOG_TITLE = { ziggy: 'Ziggy', nacho: 'Nacho', merlin: 'Merlin', blackbeard: 'Blackbeard', revenant: 'Revenant', aztec: 'Aztec', leo: 'Leo', grim: 'Grim' };
 const dogItem = (dog, tier, blurb) => ({ id: `dog_${dog}`, kind: 'character', dog, tier, name: DOG_TITLE[dog], blurb, price: DOG_PRICE[tier] });
 const hat = rarity => worn('head', rarity, NO_HAT), neck = rarity => worn('neck', rarity), back = rarity => worn('back', rarity);
 const coat = rarity => worn('body', rarity, NO_COAT), ride = rarity => worn('ride', rarity, NO_RIDE), trail = rarity => worn('trail', rarity);
@@ -160,18 +160,23 @@ export const SHOP_ITEMS = [
   trail('epic')('trail_notes', 'Music Trail', 'A trail of notes.'),
   trail('epic')('trail_confetti', 'Confetti Trail', 'A party wherever you skid.'),
   trail('legendary')('trail_rainbow', 'Rainbow Sparks', 'Every colour at once.'),
-  // The dogs to unlock (Tom, 2026-11-26; the tiers, 2026-12-02: "Barney, Ziggy, Nacho, Berri, Roxy same price. Blackbeard and
-  // Merlin more expensive, Revenant most expensive").  DOG_PRICE below has the three prices
+  // The dogs to unlock (Tom, 2026-11-26; the tiers, 2026-12-02).  Tom, 2026-12-08: "The most high quality dogs should be grim,
+  // ridgeback, revenant and merlin... with aztec, blackbeard etc... below", and Berri, Barney, Roxy and Sarge are free.  So:
+  // Ziggy and Nacho at the first price, Blackbeard and Aztec at the second, Merlin, Leo, Grim and Revenant at the top one
+  // (Merlin going up a tier is my reading of that).  DOG_PRICE above has the three prices
   dogItem('ziggy', 'standard', 'The whippet. Lightning Run: for a few seconds she is faster than anything on four legs.'),
-  dogItem('barney', 'standard', 'The basset hound. Ear-copter: his ears spin and he flies over everyone.'),
   dogItem('nacho', 'standard', 'The chihuahua. Gigante Mode: he grows as big as a horse and flattens whoever is in his way. Fits down Ralph’s burrows.'),
-  dogItem('berri', 'standard', 'The berry racer. Berry Blast: a berry each for the three dogs nearest her, and she is away on a rainbow of them.'),
-  dogItem('roxy', 'standard', 'The boxer. Knockout Run: up on her back legs and flat out, and any dog she reaches gets a punch that slows it right down.'),
-  dogItem('merlin', 'rare', 'The Brussels griffon wizard. Every special he is given is that of a dog in the race with him, or his own Hocus Croakus.'),
+  dogItem('merlin', 'legend', 'The Brussels griffon wizard. Every special he is given is that of a dog in the race with him, or his own Hocus Croakus.'),
   dogItem('blackbeard', 'rare', 'The pirate Schipperke. Broadside: he sails his ship up the road, faster, firing a cannon at every dog that comes in range.'),
+  dogItem('aztec', 'rare', 'The Xolo. Call of the Ancestors: the spirits of his ancestors run with him, and every dog that comes near gets an arrow or a spear.'),
+  dogItem('leo', 'legend', 'The lion ridgeback. Lion’s Pride: he becomes a golden lion, much faster, and any dog in his way is knocked flying.'),
+  dogItem('grim', 'legend', 'The reaper’s hound. Reaper’s Toll: a burst of spectral speed, then his scythe sends the dog nearest him to the very back of the race.'),
   dogItem('revenant', 'legend', 'The cyber Dobermann. Death Grip: every dog he can see ahead is lifted into the air and hit with a laser, and he steps out of a puff of smoke in 2nd. Never from 1st or 2nd.'),
 ];
 for (const item of SHOP_ITEMS) if (item.notDogs === undefined) delete item.notDogs;
+// Dogs that were sold once and are free now (Tom, 2026-12-08: "make Berri, the Basset hound, Roxy the boxer and the army dog
+// free"): what each cost.  A player who bought one is given that back the next time their wallet is read (server/db.js)
+export const FREED_DOGS = { dog_barney: 5000, dog_berri: 5000, dog_roxy: 5000 };
 export const SHOP_ITEM = Object.fromEntries(SHOP_ITEMS.map(item => [item.id, item]));
 
 /** The dogs that have to be bought before they can be raced: { dog: item id } */

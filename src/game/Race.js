@@ -105,6 +105,7 @@ export class Race {
     // Revenant's step into 2nd: black smoke and ravens, where he goes and where he comes out (abilities/newDogs.js)
     this.ravens = createRavens({ scene });
     this.shadowSteps = new Set();     // the dogs in the middle of one (player ids)
+    this.reapedSteps = new Set();     // the dogs Grim's scythe is carrying to the back of the race (player ids)
     // Special abilities: each dog's own move (the server decides when and who is hit; shared/specials.js)
     this.specials = createSpecials({
       scene,
@@ -345,6 +346,7 @@ export class Race {
       playerBurrowEntered: (data) => {
         if (data.kelp) this.kelp.burst(data.tunnel.entry);       // the seaweed that takes him
         if (data.smoke) { this.ravens.burst(data.tunnel.entry); this.shadowSteps.add(data.playerId); }
+        else if (data.reaped) { specials.reapBurst(data.tunnel.entry); this.reapedSteps.add(data.playerId); }      // Grim's scythe: gone in black smoke and purple fire
         else if (data.spell) { this.puffs.burst(data.tunnel.entry, 1.3); this.frogs.release(data.playerId); }      // Merlin's shuffle: gone in a puff
         if (mine(data.playerId)) {
           // (one of Ralph's burrows, or Kombu's kelp, which says where it is itself)
@@ -359,6 +361,7 @@ export class Race {
       playerBurrowExited: (data) => {
         if (data.kelp) this.kelp.burst(data.position);            // up he comes
         if (this.shadowSteps.delete(data.playerId)) this.ravens.burst(data.position);
+        else if (this.reapedSteps.delete(data.playerId)) specials.reapBurst(data.position);
         else if (data.spell) this.puffs.burst(data.position, 1.3);
         playerRespawned({ ...data, rescued: true, penaltySeconds: 0 });
         if (mine(data.playerId)) local.leftBurrow(data);
@@ -496,6 +499,8 @@ export class Race {
 
       specialHit: ({ playerId }) => specials.hit(playerId),
       gripBlast: () => specials.gripBlast(),
+      // Grim's scythe has fallen on a dog (the knock-down is 'playerHit'; the trip to the back of the race is a 'playerBurrowEntered')
+      reaped: ({ playerId }) => specials.reaped(playerId),
       // Blackbeard's cannon (and anything else fired from one dog at others): the server says at whom and how long it flies
       volleyFired: ({ owner, targets, kind }) => specials.volley(owner, targets ?? [], kind),
       // Roxy's punch: slowed, not knocked over

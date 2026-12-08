@@ -446,6 +446,71 @@ export const DOGS = {
     // new_dogs/revenant/clip_info.json (Pippa's captured strides)
     gaitSpeed: { Walk: 1.23, Trot: 2.09, Run: 3.66, Sprint: 5.7 }
   },
+  // The four of 2026-12-08 (new_dogs/create_leo.py, create_grim.py, create_aztec.py, create_sarge.py, on new_dogs/dogkit.py:
+  // what each wears is modelled and its coat painted pixel by pixel; `modelFar` is the same dog thinned to 30,000 triangles,
+  // for other players' dogs).  Only cloth that has to move, and what they give off, is `gear`.  Sizes are mine
+  leo: {
+    name: 'Leo (Rhodesian Ridgeback)',
+    displayName: DOG_NAMES.leo,
+    breed: 'Lion Ridgeback',
+    portrait: '/portraits/leo.png',
+    accent: '#b8a040',
+    model: '/models/leo.glb',
+    modelFar: '/models/leo_lod.glb',
+    stats: DOG_STATS.leo,
+    skid: CROUCH_SKID,
+    gear: { back: 'gear_lion_cape' },
+    scale: 3.2,
+    size: 1.05,
+    // new_dogs/leo/clip_info.json (Pippa's captured strides)
+    gaitSpeed: { Walk: 1.23, Trot: 2.09, Run: 3.66, Sprint: 5.7 }
+  },
+  grim: {
+    name: 'Grim (Reaper Hound)',
+    displayName: DOG_NAMES.grim,
+    breed: 'Reaper Hound',
+    portrait: '/portraits/grim.png',
+    accent: '#a008c0',
+    model: '/models/grim.glb',
+    modelFar: '/models/grim_lod.glb',
+    stats: DOG_STATS.grim,
+    skid: CROUCH_SKID,
+    // (the purple light and ghost-fire he gives off: his cloak is part of the model)
+    gear: { fx: 'gear_grim_fx' },
+    scale: 3.1,
+    // new_dogs/grim/clip_info.json (Pippa's captured strides)
+    gaitSpeed: { Walk: 1.23, Trot: 2.09, Run: 3.66, Sprint: 5.7 }
+  },
+  aztec: {
+    name: 'Aztec (Xoloitzcuintli)',
+    displayName: DOG_NAMES.aztec,
+    breed: 'Xoloitzcuintli',
+    portrait: '/portraits/aztec.png',
+    accent: '#e85880',
+    model: '/models/aztec.glb',
+    modelFar: '/models/aztec_lod.glb',
+    stats: DOG_STATS.aztec,
+    skid: CROUCH_SKID,
+    // (Meela's frame, a good deal smaller: about 2.1 m at the top of his head here, his ears above that)
+    scale: 2.45,
+    size: 0.85,
+    // new_dogs/aztec/clip_info.json (Meela's captured gallop)
+    gaitSpeed: { Walk: 1.52, Trot: 2.587, Run: 3.9, Sprint: 5.5 }
+  },
+  sarge: {
+    name: 'Sarge (German Shepherd)',
+    displayName: DOG_NAMES.sarge,
+    breed: 'Army Dog',
+    portrait: '/portraits/sarge.png',
+    accent: '#588830',
+    model: '/models/sarge.glb',
+    modelFar: '/models/sarge_lod.glb',
+    stats: DOG_STATS.sarge,
+    skid: CROUCH_SKID,
+    scale: 3.1,
+    // new_dogs/sarge/clip_info.json (Pippa's captured strides)
+    gaitSpeed: { Walk: 1.23, Trot: 2.09, Run: 3.66, Sprint: 5.7 }
+  },
   ralph: {
     name: 'Ralph (Dachshund)',
     displayName: DOG_NAMES.ralph,

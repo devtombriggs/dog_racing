@@ -2522,11 +2522,11 @@ test('the Shop: a dog that has to be bought cannot be raced until it is, and wha
       const playerOf = id => latest(room.code, 'lobbyUpdated').players.find(player => player.id === id);
       // Merlin is in the Shop: neither a guest nor a player who has not bought him may pick him
       assert.match(guest.call('selectDog', { dog: 'merlin' }).error, /Shop/);
-      assert.match(host.call('selectDog', { dog: 'merlin' }).error, /7,500 coins/);
+      assert.match(host.call('selectDog', { dog: 'merlin' }).error, /10,000 coins/);
       assert.equal(host.call('selectDog', { dog: 'gsp' }).success, true);
       assert.deepEqual(playerOf(host.id).cosmetics, {}, 'nothing bought, nothing worn');
       // some coins, a hat and Pippa's coat, put on Pippa in the Garage
-      db.addCoins(user.id, 8500);
+      db.addCoins(user.id, 11000);
       db.buy(user.id, 'hat_santa'); db.buy(user.id, 'coat_pippa');
       db.equip(user.id, 'gsp', 'head', 'hat_santa'); db.equip(user.id, 'gsp', 'body', 'coat_pippa'); db.equip(user.id, 'ralph', 'head', 'hat_santa');
       host.call('changeDog');
@@ -2538,7 +2538,7 @@ test('the Shop: a dog that has to be bought cannot be raced until it is, and wha
       // ...and Merlin, bought: now he can be picked (the guest still cannot)
       host.call('changeDog');
       db.buy(user.id, 'dog_merlin');
-      assert.equal(db.wallet(user.id).coins, 8500 - 300 - 500 - 7500);
+      assert.equal(db.wallet(user.id).coins, 11000 - 300 - 500 - 10000);
       assert.equal(host.call('selectDog', { dog: 'merlin' }).success, true);
       host.call('changeDog');
       assert.match(guest.call('selectDog', { dog: 'merlin' }).error, /Shop/);
@@ -3023,4 +3023,87 @@ test('Rocky\'s sheep keep a boost pad\'s boost, so they still catch dogs on Neon
   const plain = far('farmyard'), neon = far('neon_nexus');
   assert.ok(Math.abs(plain - SHEEP.speed * 6) < 3, `no faster where there are no such pads (${plain.toFixed(0)} m in 6 s)`);
   assert.ok(neon > plain * 1.4, `faster over Neon's pads: ${neon.toFixed(0)} m against ${plain.toFixed(0)} m`);
+});
+
+test('the four of 2026-12-08: Sarge\'s grenades, Aztec\'s spears, Leo\'s lion and Grim\'s scythe, which sends the nearest dog to the back', context => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const map = MAPS.wendover, boxes = TREAT_BOXES_BY_MAP.wendover;
+  const lead = client(), grim = client(), sarge = client(), aztec = client(), leo = client(), all = [lead, grim, sarge, aztec, leo];
+  const room = lead.call('hostGame', { mapId: 'wendover', name: 'Lead' }).room;
+  for (const p of all.slice(1)) p.call('joinGame', { roomCode: room.code, name: 'P' });
+  env.UNLOCK_ALL = '1';
+  try { [['gsp', lead], ['grim', grim], ['sarge', sarge], ['aztec', aztec], ['leo', leo]].forEach(([dog, p]) => assert.equal(p.call('selectDog', { dog }).success, true, dog)); } finally { env.UNLOCK_ALL = '0'; }
+  for (const p of all) p.call('setReady', { ready: true });
+  lead.call('startRace');
+  for (const p of all) p.call('raceLoaded');
+  for (let i = 0; i < 3; i++) context.mock.timers.tick(1000);
+  context.mock.method(Math, 'random', () => 0);
+  const events = name => server.events.filter(e => e.room === room.code && e.event === name).map(e => e.data);
+  const move = (who, position, rotation = facing(position)) => who.call('playerMove', { position, rotation, animation: 'Run' });
+  const cp = i => [map.checkpoints[i].x, map.checkpoints[i].y, map.checkpoints[i].z];
+  const beside = (p, dx, dz = 0) => [p[0] + dx, p[1], p[2] + dz];
+  const give = (who, box) => { move(who, boxes[box].groundPosition); assert.deepEqual(events('itemChanged').at(-1), { playerId: who.id, item: 'special' }); };
+
+  // (the clock in steps: a timer that comes due is run at the time the step ends)
+  const pass = (ms) => { for (let left = ms; left > 0; left -= 50) context.mock.timers.tick(Math.min(50, left)); };
+  // the leader up the road; the others get their specials and come back to the first checkpoint
+  move(lead, cp(0)); move(lead, cp(1)); move(lead, boxes[0].groundPosition);
+  const front = boxes[0].groundPosition;
+  for (const [who, box] of [[sarge, 1], [aztec, 2], [leo, 3], [grim, 4]]) give(who, box);
+  for (const [n, who] of [sarge, aztec, leo, grim].entries()) { move(who, cp(0)); move(who, beside(cp(0), 2 * n)); }
+
+  // Sarge: a grenade at the dogs ahead, each landing where its dog is; he dashes
+  move(sarge, beside(front, 6));
+  sarge.call('useItem');
+  const thrown = events('specialStarted').at(-1);
+  assert.equal(thrown.kind, 'grenades'); assert.ok(thrown.targets.length >= 1 && thrown.targets.length <= 3 && thrown.targets.every(t => t.flightMs === 1100 && t.id !== sarge.id));
+  assert.equal(events('volleyLanded').filter(e => e.kind === 'grenade').length, 0, 'still in the air');
+  pass(1100);
+  assert.equal(events('volleyLanded').filter(e => e.kind === 'grenade').length, thrown.targets.length);
+  assert.ok(events('playerHit').some(e => e.by === sarge.id && e.item === 'special'), 'a grenade knocks its dog over');
+  assert.ok(!events('playerHit').some(e => e.playerId === sarge.id), 'never Sarge himself');
+  pass(15000);       // (long enough for a dog that was hit to be hit again)
+  move(sarge, cp(0));
+
+  // Aztec: any dog that comes near while his ancestors are with him is shot at
+  move(aztec, beside(front, 8));
+  aztec.call('useItem');
+  assert.equal(events('specialStarted').at(-1).kind, 'ancestors');
+  move(lead, beside(front, 1));
+  const spear = events('volleyFired').at(-1);
+  assert.equal(spear.owner, aztec.id); assert.equal(spear.kind, 'spear'); assert.ok(spear.targets.some(t => t.id === lead.id));
+  pass(15000);
+  move(aztec, beside(cp(0), 2));
+
+  // Leo: the lion knocks over a dog he runs into
+  move(leo, beside(front, 12));
+  leo.call('useItem');
+  assert.equal(events('specialStarted').at(-1).kind, 'lion');
+  const before = events('playerHit').length;
+  move(leo, beside(front, 2));
+  assert.ok(events('playerHit').slice(before).some(e => e.playerId === lead.id && e.by === leo.id));
+  pass(15000);
+  move(leo, beside(cp(0), 4));
+
+  // Grim: four seconds of speed, then the nearest dog is cut down and put at the very back
+  move(lead, front);
+  move(grim, beside(front, 4));
+  grim.call('useItem');
+  assert.equal(events('specialStarted').at(-1).kind, 'reap');
+  assert.equal(events('reaped').length, 0);
+  pass(4000);
+  assert.deepEqual(events('reaped'), [{ playerId: lead.id, by: grim.id }]);
+  assert.ok(events('playerHit').at(-1).playerId === lead.id);
+  pass(650);
+  const taken = events('playerBurrowEntered').at(-1);
+  assert.ok(taken.playerId === lead.id && taken.reaped && taken.spell && taken.say === 'REAPED!');
+  const back = [sarge, aztec, leo].map(p => latest(room.code, 'raceStandings').standings.find(e => e.playerId === p.id).place);
+  // (the road runs +x here, so the dog furthest back is Grim himself, 4 m beside the box: the leader is put 8 m behind him)
+  { const last = beside(front, 4), far = Math.hypot(taken.tunnel.exit[0] - last[0], taken.tunnel.exit[2] - last[2]);
+    assert.ok(far > 5 && far < 12 && taken.tunnel.exit[0] < last[0], `8 m back down the road from the last dog (${far.toFixed(1)})`); }
+  pass(1200);
+  move(lead, front);                    // (its next move finds the ride over: it is put down there)
+  assert.equal(events('playerBurrowExited').at(-1).playerId, lead.id);
+  const standing = latest(room.code, 'raceStandings').standings;
+  assert.equal(standing.find(e => e.playerId === lead.id).place, standing.length, `last now (the others were ${back})`);
 });

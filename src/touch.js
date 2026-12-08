@@ -47,7 +47,8 @@ if (onTouch && typeof document !== 'undefined') {
     await fullscreen.enterForRace();
     try { await screen.orientation?.lock?.('landscape'); } catch { /* not allowed here (an iPhone, or not full screen) */ }
   };
-  document.addEventListener('pointerup', () => { if (!fullscreen.isOn()) sideways(); });
+  // (not from a tap on a box to type in: going full screen there would put the keyboard straight back down)
+  document.addEventListener('pointerup', (event) => { if (!fullscreen.isOn() && !event.target?.closest?.('input, textarea, .typing-bar')) sideways(); });
   // (no pinching the page bigger, which leaves the controls off the screen: iPhones ignore the viewport's say-so)
   document.addEventListener('gesturestart', event => event.preventDefault());
 }

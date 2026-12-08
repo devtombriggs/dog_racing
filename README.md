@@ -189,6 +189,24 @@ Blackbeard's hat, sash, coat and the green parrot on his shoulder; Roxy's collar
 cloak and the dust, sparks and red light he gives off. Berri drifts on skis (`SKI_SKID`). Blackbeard's ship is a three-masted
 galleon (`createShip` in `src/abilities/newDogs.js`).
 
+### The four dogs of 2026-12-08: Leo, Grim, Aztec, Sarge
+
+| Dog | id | Price | Special |
+| --- | --- | --- | --- |
+| Leo, the lion ridgeback | `leo` | 10,000 | **Lion's Pride**: six seconds as a golden lion at 1.6x; any dog in his way is knocked over |
+| Grim, the reaper's hound | `grim` | 10,000 | **Reaper's Toll**: four seconds at 1.5x, then the dog nearest him is knocked over and put 8 m behind the last dog in the race |
+| Aztec, the Xolo | `aztec` | 7,500 | **Call of the Ancestors**: for six seconds any dog within 34 m gets a spear (again every 2.5 s) |
+| Sarge, the army dog | `sarge` | free | **Fire in the Hole**: a grenade each for the three dogs nearest ahead within 80 m (5 m blast), and 3.5 s at 1.6x |
+
+Berri, Barney and Roxy are free as well; anyone who bought one gets what they paid back the next time their wallet is read
+(`FREED_DOGS` in `shared/shop.js`, `wallet` in `server/db.js`). Merlin moved up to the 10,000 tier.
+
+The models are built by `new_dogs/create_<dog>.py` on `new_dogs/dogkit.py` (Blender, `blender -b -P create_leo.py`): the
+coat is painted pixel by pixel, everything worn is modelled, and each dog is exported twice: in full (50,000 to 89,000
+triangles) and thinned to 30,000 (`<dog>_lod.glb`, the config's `modelFar`). The rules are in `shared/specials.js` and
+`server/server.js` (`lobGrenades`, `reap`; Aztec shoots by Blackbeard's `broadside`), what they look like in
+`src/abilities/warDogs.js`, and `tests/server.test.js` has a test that runs all four.
+
 ## Computer-controlled dogs
 
 A room of players always races a full grid: computer dogs take every empty place (two players race three of them), and the host chooses only how good they are, on the character select screen. Alone, a player can also have fewer, or none; a single-player game starts with four at Medium. They join when the race starts, on the dogs nobody picked, and leave when the room goes back to the lobby. The race is over when every player is home: computer dogs still running are placed in the order they were in.

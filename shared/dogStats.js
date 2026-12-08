@@ -31,6 +31,12 @@ export const DOG_STATS = {
   blackbeard: { speed: 8, acceleration: 8, agility: 9, swimming: 6.5, drift: 7 },      // the pirate Schipperke: small, fast, at home on the water
   roxy: { speed: 7.5, acceleration: 8.5, agility: 7, swimming: 4, drift: 7.5 },        // the boxer: power off the line, not the tightest turner
   revenant: { speed: 8.5, acceleration: 9, agility: 8, swimming: 3, drift: 6.5 },        // the cyber Dobermann: the dearest dog; fast and sharp, sinks like a machine
+  // The four of 2026-12-08 (Tom: Leo "should transform into a golden lion", Grim "the grim reaper", Aztec, and Sarge the army
+  // dog, who is free).  Aztec's and Sarge's are their sheets' ratings on the game's scale; all of it mine, Tom has not seen them
+  leo: { speed: 8, acceleration: 8, agility: 7.5, swimming: 5, drift: 6.5 },             // the lion ridgeback: big and strong, not the tightest turner
+  grim: { speed: 8.5, acceleration: 8, agility: 8.5, swimming: 3, drift: 6 },            // the reaper's hound: fast and sharp; bones do not swim
+  aztec: { speed: 8, acceleration: 7, agility: 8, swimming: 5, drift: 7 },               // the Xolo: his sheet's 8 / 7 / 8
+  sarge: { speed: 8, acceleration: 8, agility: 8, swimming: 6, drift: 7 },               // the army dog: his sheet's 8 / 8 / 8, good on any ground
   nacho: { speed: 7, acceleration: 10, agility: 10, swimming: 3, drift: 9 },            // the chihuahua: his sheet's 6 / 10 / 10; Pablo's pace and drift, and no swimmer           // the Brussels griffon: his card's 7 / 8 / 9, with Jazz's speed
   jimmy: { speed: 5.5, acceleration: 9, agility: 8.5, swimming: 4, drift: 10, downhill: 10 },   // the Chinese crested in his wheel cart: the slowest dog (under Ralph all round), but Meela's speed downhill
 };
@@ -42,7 +48,8 @@ export const shownStat = (dogId, key) => DOG_STATS_SHOWN[dogId]?.[key] ?? DOG_ST
 
 export const DOG_NAMES = { gsp: 'Pippa', second_dog: 'Meela', black_lab: 'Poppy', pablo: 'Pablo', ralph: 'Ralph', kombu: 'Kombu', rocky: 'Rocky', enzo: 'Enzo', baz_naz: 'Baz & Naz', jazz: 'Jazz', casper: 'Casper', jimmy: 'Jimmy',
   ziggy: 'Ziggy', barney: 'Barney', merlin: 'Merlin', nacho: 'Nacho',
-  berri: 'Berri', blackbeard: 'Blackbeard', roxy: 'Roxy', revenant: 'Revenant' };          // (the Shop's three: names of mine, Tom to change if he likes)
+  berri: 'Berri', blackbeard: 'Blackbeard', roxy: 'Roxy', revenant: 'Revenant',
+  leo: 'Leo', grim: 'Grim', aztec: 'Aztec', sarge: 'Sarge' };          // (the Shop's three: names of mine, Tom to change if he likes)
 
 // A short-legged dog changes stride (walk, trot, run, sprint) at lower speeds: its share of the big dogs' speeds
 export const DOG_STRIDE_BANDS = { pablo: 0.7, ralph: 0.5, baz_naz: 0.6, casper: 0.7, jimmy: 0.62, barney: 0.55, merlin: 0.5, nacho: 0.45, ziggy: 0.75, blackbeard: 0.7 };

@@ -356,3 +356,25 @@ html.touch .pause-menu__panel button { margin: 4px !important; padding: 12px 10p
 .race-podium__step--you b { color: #ffd22e; }
 @keyframes race-podium-hop { from { transform: translateY(40px) scale(0.6); opacity: 0; } }
 @media (max-height: 520px) { .race-podium { display: none; } }
+
+/* ---------- Typing on a phone (src/typingBar.js): a bar above the keyboard, over the page ---------- */
+.typing-bar {
+  position: fixed; left: 0; top: 0; z-index: 10000; box-sizing: border-box;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  background: #14224ff2; color: #fff; font: 700 16px 'Trebuchet MS', 'Segoe UI', Arial, sans-serif;
+}
+.typing-bar[hidden] { display: none; }
+.typing-bar__row { display: flex; align-items: center; gap: 10px; }
+.typing-bar__name {
+  flex: 0 1 auto; max-width: 24%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #ffd22e; font: 400 15px 'Lilita One', 'Arial Rounded MT Bold', 'Trebuchet MS', Arial, sans-serif; letter-spacing: 0.05em; text-transform: uppercase;
+}
+.typing-bar__name:empty { display: none; }
+/* (16 px or more, or an iPhone zooms the page in on the box) */
+.typing-bar__box {
+  flex: 1 1 0; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 12px;
+  border: 3px solid #ffd22e; border-radius: 12px; outline: none; background: #fff; color: #14224f; font: 700 18px 'Trebuchet MS', 'Segoe UI', Arial, sans-serif;
+}
+.typing-bar__box::placeholder { color: #8d9bc0; font-weight: 400; }
+.typing-bar .zr-btn { flex: none; font-size: 15px; white-space: nowrap; }
+.typing-bar .zr-btn[hidden] { display: none; }

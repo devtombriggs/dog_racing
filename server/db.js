@@ -5,7 +5,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { SHOP_ITEM, SHOP_ITEMS, SLOTS, PLACE_COINS, DID_NOT_FINISH, fitsDog } from '../shared/shop.js';
+import { SHOP_ITEM, SHOP_ITEMS, SLOTS, PLACE_COINS, DID_NOT_FINISH, fitsDog, FREED_DOGS } from '../shared/shop.js';
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS users (
@@ -289,13 +289,21 @@ export function openDb(path = ':memory:', { now = () => Date.now(), admins = [] 
       const row = q('SELECT coins FROM users WHERE id = ?').get(userId);
       if (!row) return null;
       const admin = this.isAdmin(userId);
+      // (a dog that was sold and is free now: whoever bought it gets its price back, once: shared/shop.js FREED_DOGS)
+      if (!admin) for (const [itemId, price] of Object.entries(FREED_DOGS)) {
+        const paid = q('SELECT price FROM purchases WHERE user_id = ? AND item_id = ?').get(userId, itemId);      // (what they paid, if it says; else what it cost)
+        if (!paid) continue;
+        q('DELETE FROM purchases WHERE user_id = ? AND item_id = ?').run(userId, itemId);
+        q('UPDATE users SET coins = coins + ? WHERE id = ?').run(Number(paid.price) || price, userId);
+      }
+      const coins = Number(q('SELECT coins FROM users WHERE id = ?').get(userId).coins);
       const owned = admin ? SHOP_ITEMS.map(item => item.id)
         : q('SELECT item_id FROM purchases WHERE user_id = ? ORDER BY bought_at, item_id').all(userId).map(each => each.item_id).filter(id => SHOP_ITEM[id]);
       const equipped = {};
       for (const each of q('SELECT dog, slot, item_id FROM equipped WHERE user_id = ?').all(userId)) {
         if (owned.includes(each.item_id) && SHOP_ITEM[each.item_id]) (equipped[each.dog] ??= {})[each.slot] = each.item_id;
       }
-      return admin ? { coins: ADMIN_COINS, owned, equipped, admin: true } : { coins: Number(row.coins), owned, equipped };
+      return admin ? { coins: ADMIN_COINS, owned, equipped, admin: true } : { coins, owned, equipped };
     },
     /** Pays a player (a race's winnings).  Returns how many coins they have now. */
     addCoins(userId, coins) {

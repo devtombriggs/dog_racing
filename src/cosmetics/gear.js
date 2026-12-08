@@ -118,11 +118,34 @@ function roxyCollar() {
 // over his shoulders and back and hangs down both sides to his elbows, its hems torn into strips, holes worn through it,
 // stitched in red where it has been mended; a heavy cowl of it round the base of his neck.  At a run it lifts off his
 // flanks and streams out behind.  (Cut out of the cloth by its picture: where the picture is clear, there is no cloth.)
-function tornCloak() {
-  const k = kit('TornCloak'), LONG = 3.3, COLS = 28, ROWS = 30, FLAT = 0.5, HANG = 1.25;
+// (look 'lion': Leo's cape, the same cloth whole and shorter: red, a border of gold triangles, a lion's head in gold)
+function tornCloak(look = null) {
+  const lion = look === 'lion';
+  const k = kit(lion ? 'LionCape' : 'TornCloak'), LONG = lion ? 2.3 : 3.3, COLS = 28, ROWS = 30, FLAT = 0.5, HANG = 1.25;
   let seed = 9; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const art = painted(512, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
+    if (lion) {
+      ctx.fillStyle = '#a3141c'; ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 50; i++) { ctx.strokeStyle = `rgba(${rnd() < 0.5 ? '255,120,90' : '40,0,0'},${0.06 + rnd() * 0.12})`; ctx.lineWidth = 3 + rnd() * 9; const x = rnd() * s; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + (rnd() - 0.5) * 60, s); ctx.stroke(); }
+      paint.grain(ctx, s, 0.1, 11);
+      // the border: a gold band down both hems and across the end, a row of triangles inside it
+      const B = 30; ctx.fillStyle = '#e0a020'; ctx.fillRect(0, 0, B, s); ctx.fillRect(s - B, 0, B, s); ctx.fillRect(0, s - B, s, B);
+      ctx.fillStyle = '#f5c84a';
+      for (let y = 8; y < s - B; y += 40) for (const side of [0, 1]) { const x = side ? s - B : B, d = side ? -26 : 26; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + d, y + 20); ctx.lineTo(x, y + 40); ctx.closePath(); ctx.fill(); }
+      for (let x = B + 6; x < s - B - 30; x += 40) { ctx.beginPath(); ctx.moveTo(x, s - B); ctx.lineTo(x + 20, s - B - 26); ctx.lineTo(x + 40, s - B); ctx.closePath(); ctx.fill(); }
+      // the lion: a mane of points, a face, eyes and a nose
+      const cx = s / 2, cy = s * 0.56;
+      ctx.fillStyle = '#e0a020'; ctx.beginPath();
+      for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2, r = i % 2 ? 78 : 118; ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f5c84a'; ctx.beginPath(); ctx.ellipse(cx, cy + 4, 58, 64, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#7a0f12';
+      for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(cx + side * 24, cy - 12, 10, 6, side * 0.35, 0, Math.PI * 2); ctx.fill(); }
+      ctx.beginPath(); ctx.moveTo(cx - 14, cy + 14); ctx.lineTo(cx + 14, cy + 14); ctx.lineTo(cx, cy + 32); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#7a0f12'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx - 22, cy + 46); ctx.quadraticCurveTo(cx, cy + 34, cx, cy + 32); ctx.quadraticCurveTo(cx, cy + 34, cx + 22, cy + 46); ctx.stroke();
+      return;
+    }
     ctx.fillStyle = '#0d0d11'; ctx.fillRect(0, 0, s, s);
     // folds: long soft streaks of lighter and darker black down its length
     for (let i = 0; i < 60; i++) { ctx.strokeStyle = `rgba(${rnd() < 0.5 ? '70,70,84' : '0,0,0'},${0.08 + rnd() * 0.14})`; ctx.lineWidth = 2 + rnd() * 7; const x = rnd() * s; ctx.beginPath(); ctx.moveTo(x, 0); ctx.bezierCurveTo(x + (rnd() - 0.5) * 60, s * 0.3, x + (rnd() - 0.5) * 60, s * 0.7, x + (rnd() - 0.5) * 40, s); ctx.stroke(); }
@@ -165,10 +188,10 @@ function tornCloak() {
   };
   shape(0, 0);
   const outside = new THREE.MeshStandardMaterial({ map: art, alphaTest: 0.5, side: THREE.FrontSide, roughness: 0.95 });
-  const inside = new THREE.MeshStandardMaterial({ map: art, alphaTest: 0.5, side: THREE.BackSide, roughness: 0.95, color: 0x8a2a2a, emissive: 0x5a0508, emissiveIntensity: 0.55 });
+  const inside = new THREE.MeshStandardMaterial({ map: art, alphaTest: 0.5, side: THREE.BackSide, roughness: 0.95, color: 0x8a2a2a, emissive: 0x5a0508, emissiveIntensity: lion ? 0.15 : 0.55 });
   k.add(cloth, outside); k.add(cloth, inside);
   // the cowl: heavy folds of it round the base of his neck
-  k.add(fluff(new THREE.TorusGeometry(0.5, 0.2, 14, 40), 0.07, 5), new THREE.MeshStandardMaterial({ color: 0x0d0d11, roughness: 0.95 }), { at: [0, -0.12, 0.42], turn: [1.15, 0, 0], scale: [1.18, 1, 1.0] });
+  if (!lion) k.add(fluff(new THREE.TorusGeometry(0.5, 0.2, 14, 40), 0.07, 5), new THREE.MeshStandardMaterial({ color: 0x0d0d11, roughness: 0.95 }), { at: [0, -0.12, 0.42], turn: [1.15, 0, 0], scale: [1.18, 1, 1.0] });
   let lift = 0;
   k.animate((delta, speed, time) => { lift += (Math.min(1, speed / 13) - lift) * (1 - Math.exp(-4 * delta)); shape(time, lift); });
   return k.done();
@@ -186,7 +209,8 @@ export const GEAR_NECK = {
 };
 export const GEAR_BACK = {
   gear_parrot: { build: () => parrot(), size: 1 },
-  gear_cloak: { build: tornCloak, size: 1.0 },
+  gear_cloak: { build: () => tornCloak(), size: 1.0 },
+  gear_lion_cape: { build: () => tornCloak('lion'), size: 0.9 },
 };
 export const GEAR_COATS = {
   gear_pirate_coat: { pattern: 'plain', a: 0x241a16, b: 0x241a16, trim: 0xc9963a, scale: 1, puff: 0.06, under: 0.45 },
@@ -196,6 +220,32 @@ export const GEAR_COATS = {
 // ---------- Revenant's dust, sparks and the red light he throws (Tom, 2026-12-02: "glowing evil red as well with dust coming
 // up when he runs").  Not a thing he wears: an empty holder on him that, each frame, kicks dust up from his feet when he
 // is moving, red sparks at a sprint, and carries a red lamp under his chest that lights the road round him.
+// Grim's: a purple light under his cloak, and wisps of ghost-fire that rise off him wherever he is (more as he runs)
+export function grimFx() {
+  const holder = new THREE.Group(); holder.name = 'GrimFx';
+  const lamp = new THREE.PointLight(0x8a2be2, 0, 8, 1.6); lamp.position.set(0, 0.9, 0); holder.add(lamp);
+  let wisps = null, owed = 0, time = 0;
+  const at = new THREE.Vector3(), speedOf = new THREE.Vector3(), place = new THREE.Vector3();
+  const rnd = spread => (Math.random() - 0.5) * 2 * spread;
+  holder.userData.update = (delta, speed = 0) => {
+    time += delta;
+    let scene = holder; while (scene.parent) scene = scene.parent;
+    if (!scene.isScene) return;
+    wisps ??= pool(scene, 120, dotMaterial({ size: 0.3, glow: true, grow: -0.5, opacity: 0.9 }), { gravity: -1.8, drag: 1.5 });
+    lamp.intensity = 4 + 1.2 * Math.sin(time * 4) + Math.min(5, speed * 0.25);
+    holder.getWorldPosition(place);
+    const yaw = holder.parent?.rotation.y ?? 0, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    for (owed += delta * (8 + Math.min(30, speed * 1.5)); owed >= 1; owed--) {
+      const along = rnd(1.1);
+      at.set(place.x + fx * along + rnd(0.35), place.y + 0.5 + Math.random() * 1.2, place.z + fz * along + rnd(0.35));
+      speedOf.set(-fx * speed * 0.15 + rnd(0.4), 0.4 + Math.random() * 0.9, -fz * speed * 0.15 + rnd(0.4));
+      wisps.emit(at, speedOf, 0.5 + Math.random() * 0.6, Math.random() < 0.5 ? 0x8a2be2 : Math.random() < 0.5 ? 0xb46bff : 0x5a1fb0);
+    }
+    wisps.update(delta);
+  };
+  holder.userData.dispose = () => { wisps?.dispose(); lamp.dispose(); };
+  return holder;
+}
 export function revenantFx() {
   const holder = new THREE.Group(); holder.name = 'RevenantFx';
   const lamp = new THREE.PointLight(0xff1a12, 0, 9, 1.6); lamp.position.set(0, 0.7, 0.2); holder.add(lamp);

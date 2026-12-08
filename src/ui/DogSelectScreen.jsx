@@ -55,6 +55,10 @@ const SPECIAL_WORDS = {
   blackbeard: 'Eight seconds aboard his ship, faster, firing a cannon at every dog that comes in range',
   roxy: 'Six seconds flat out on her back legs: any dog she reaches gets a punch that slows it right down',
   revenant: 'Every dog he can see ahead is lifted into the air and hit with a laser, then he steps out of smoke in 2nd. Never from 1st or 2nd',
+  leo: 'Six seconds as a golden lion: much faster, and any dog in his way is knocked flying',
+  grim: 'Four seconds of spectral speed, then his scythe sends the dog nearest him to the very back of the race',
+  aztec: 'His ancestors run with him for six seconds, and every dog that comes near gets an arrow or a spear',
+  sarge: 'A grenade each for the three dogs nearest ahead, flattening anyone standing close, and a dash',
   black_lab: 'Rides her own wave for five seconds: the fastest of the lot, but it steers itself',
 };
 

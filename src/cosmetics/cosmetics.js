@@ -20,7 +20,7 @@ import { COATS, makeCoat, coatSample } from './coats.js';
 import { RIDES } from './rides.js';
 import { TRAILS } from './trails.js';
 import { SKINS } from './skins.js';
-import { GEAR_HATS, GEAR_NECK, GEAR_BACK, GEAR_COATS, boxingGlove, revenantFx } from './gear.js';
+import { GEAR_HATS, GEAR_NECK, GEAR_BACK, GEAR_COATS, boxingGlove, revenantFx, grimFx } from './gear.js';
 import { DOGS } from '../config/dogs.js';
 import { pawStance } from '../game/dogs/animation.js';
 
@@ -217,8 +217,9 @@ function putOnPaws(avatar, id) {
 
 // ---------- what a dog gives off (Revenant's dust, sparks and red light: only a dog's own gear goes here)
 function putOnFx(avatar, id) {
-  if (id !== 'gear_revenant_fx') return null;
-  const fx = revenantFx();
+  const make = { gear_revenant_fx: revenantFx, gear_grim_fx: grimFx }[id];
+  if (!make) return null;
+  const fx = make();
   avatar.group.add(fx);
   return { object: fx, update: fx.userData.update, dispose: () => { fx.removeFromParent(); fx.userData.dispose(); } };
 }

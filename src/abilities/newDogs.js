@@ -36,7 +36,22 @@ export function createVolleys({ scene }) {
   const berries = strawberryParts(), ballGeometry = ball(0.36, 16), ballMaterial = steel({ color: 0x1b1c20, emissive: 0x000000 });
   const at = new THREE.Vector3(), to = new THREE.Vector3(), speed = new THREE.Vector3();
   const rnd = k => (Math.random() - 0.5) * 2 * k;
+  // (the dogs of 2026-12-08: a spear of blue light from Aztec's ancestors, and Sarge's grenades)
+  const spearShaft = new THREE.CylinderGeometry(0.035, 0.035, 2.2, 6).rotateX(Math.PI / 2), spearTip = new THREE.ConeGeometry(0.11, 0.42, 6).rotateX(Math.PI / 2).translate(0, 0, 1.3);
+  const spearFletch = new THREE.ConeGeometry(0.12, 0.4, 4).rotateX(-Math.PI / 2).translate(0, 0, -1.0);
+  const spirit = new THREE.MeshBasicMaterial({ color: 0x9be9ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const shell = ball(0.3, 14), shellMaterial = new THREE.MeshStandardMaterial({ color: 0x3d4a22, roughness: 0.6 }), cap = new THREE.CylinderGeometry(0.1, 0.12, 0.2, 8).translate(0, 0.34, 0), capMaterial = steel({ color: 0x8a8f98 });
+  const makeSpear = () => { const g = new THREE.Group(); for (const each of [spearShaft, spearTip, spearFletch]) g.add(new THREE.Mesh(each, spirit)); return g; };
+  const makeGrenade = () => { const g = new THREE.Group(); const body = new THREE.Mesh(shell, shellMaterial); body.scale.set(1, 1.25, 1); g.add(body, new THREE.Mesh(cap, capMaterial)); return g; };
+  const ARC = { cannon: 0.6, spear: 1.0, grenade: 6 };
   function burst(position, kind) {
+    if (kind === 'grenade') {
+      // a proper bang: a ball of fire, a ring of sparks thrown wide, a column of smoke
+      for (let i = 0; i < 70; i++) { const a = Math.random() * Math.PI * 2, push = 3 + Math.random() * 9; speed.set(Math.cos(a) * push, 1 + Math.random() * 7, Math.sin(a) * push); sparks.emit(position, speed, 0.4 + Math.random() * 0.5, i % 4 === 0 ? 0xfff1b0 : i % 2 ? 0xff8a1f : 0xff3b1a); }
+      for (let i = 0; i < 26; i++) { speed.set(rnd(3.5), 1.5 + Math.random() * 3.5, rnd(3.5)); smoke.emit(position, speed, 1.2 + Math.random() * 0.6, i % 3 ? 0x3a3a3a : 0x6b6455); }
+      return;
+    }
+    if (kind === 'spear') { for (let i = 0; i < 30; i++) { const a = Math.random() * Math.PI * 2, push = 2 + Math.random() * 5; speed.set(Math.cos(a) * push, 1 + Math.random() * 4, Math.sin(a) * push); sparks.emit(position, speed, 0.35 + Math.random() * 0.4, i % 3 ? 0x7fe3ff : 0xb06bff); } return; }
     for (let i = 0; i < (kind === 'cannon' ? 26 : 34); i++) {
       const a = Math.random() * Math.PI * 2, push = 2 + Math.random() * 5;
       speed.set(Math.cos(a) * push, 1.5 + Math.random() * 4, Math.sin(a) * push);
@@ -47,11 +62,11 @@ export function createVolleys({ scene }) {
   return {
     fire(from, target, seconds, kind = 'berry') {
       if (!from || !target) return;
-      const object = kind === 'cannon' ? new THREE.Mesh(ballGeometry, ballMaterial) : berries.make();
-      if (kind !== 'cannon') object.scale.setScalar(1.25);          // (a strawberry the size of a football: it has to be seen)
+      const object = kind === 'cannon' ? new THREE.Mesh(ballGeometry, ballMaterial) : kind === 'spear' ? makeSpear() : kind === 'grenade' ? makeGrenade() : berries.make();
+      if (kind === 'berry') object.scale.setScalar(1.25);          // (a strawberry the size of a football: it has to be seen)
       const start = from.position.clone(); start.y += 1.4;
       scene.add(object);
-      shots.push({ object, start, target, t: 0, seconds: Math.max(0.15, seconds), kind, arc: kind === 'cannon' ? 0.6 : 3 + Math.min(6, start.distanceTo(target.position) * 0.08) });
+      shots.push({ object, start, target, t: 0, seconds: Math.max(0.15, seconds), kind, arc: ARC[kind] ?? 3 + Math.min(6, start.distanceTo(target.position) * 0.08) });
       if (kind === 'cannon') { for (let i = 0; i < 8; i++) { speed.set(rnd(2.5), 0.5 + Math.random() * 1.5, rnd(2.5)); smoke.emit(start, speed, 0.8, 0x8a8f98); } speed.set(0, 2, 0); sparks.emit(start, speed, 0.25, 0xffe14d); }
     },
     update(delta) {
@@ -61,10 +76,10 @@ export function createVolleys({ scene }) {
         const k = Math.min(1, shot.t / shot.seconds);
         to.copy(shot.target.position); to.y += 1.0;
         at.lerpVectors(shot.start, to, k); at.y += Math.sin(k * Math.PI) * shot.arc;
-        shot.object.position.copy(at);
-        shot.object.rotation.x += delta * (shot.kind === 'cannon' ? 9 : 5); if (shot.kind !== 'cannon') shot.object.rotation.z += delta * 3;
+        if (shot.kind === 'spear') { if (at.distanceToSquared(shot.object.position) > 1e-6) shot.object.lookAt(at); shot.object.position.copy(at); }      // (point first)
+        else { shot.object.position.copy(at); shot.object.rotation.x += delta * (shot.kind === 'cannon' ? 9 : 5); if (shot.kind !== 'cannon') shot.object.rotation.z += delta * 3; }
         speed.set(rnd(0.4), 0.3, rnd(0.4));
-        if (shot.kind === 'cannon') smoke.emit(at, speed, 0.45, 0x6b7280); else sparks.emit(at, speed, 0.4, Math.random() < 0.7 ? 0xff3d5a : 0x6dff3a);
+        if (shot.kind === 'cannon' || shot.kind === 'grenade') smoke.emit(at, speed, 0.45, 0x6b7280); else sparks.emit(at, speed, 0.4, shot.kind === 'spear' ? 0x7fe3ff : Math.random() < 0.7 ? 0xff3d5a : 0x6dff3a);
         if (k >= 1) { burst(to, shot.kind); scene.remove(shot.object); shots.splice(i, 1); }
       }
       sparks.update(delta); smoke.update(delta);
@@ -74,6 +89,7 @@ export function createVolleys({ scene }) {
     dispose() {
       for (const shot of shots) scene.remove(shot.object);
       sparks.dispose(); smoke.dispose(); berries.dispose(); ballGeometry.dispose(); ballMaterial.dispose();
+      for (const each of [spearShaft, spearTip, spearFletch, spirit, shell, shellMaterial, cap, capMaterial]) each.dispose();
     },
   };
 }

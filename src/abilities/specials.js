@@ -30,6 +30,7 @@ import { createRugbyKit } from './rugby.js';
 import { createDragon } from './dragon.js';
 import { createLightning, createEarCopter } from './shopDogs.js';
 import { createVolleys, createBerryTrail, createShip, createGrip } from './newDogs.js';
+import { createLionSpirit, createTrail, createReaper, createSpirits } from './warDogs.js';
 
 const FILES = {
   second_dog: { clips: '/models/specials/meela_zoomies_clips.glb' },
@@ -62,6 +63,7 @@ export function createSpecials({ scene, resolve }) {
   let disposed = false;
   // (the four of 2026-12-02: what flies between dogs, and Revenant's grip, are the race's, not one dog's: newDogs.js)
   const volleys = createVolleys({ scene }), grip = createGrip({ scene });
+  const reaper = createReaper({ scene });               // (Grim's scythe falls on any dog: the race's)
 
   const load = url => {
     if (!cache.has(url)) cache.set(url, loader.loadAsync(url).catch(err => { console.warn(`[Specials] ${url} failed to load:`, err); return null; }));
@@ -91,6 +93,7 @@ export function createSpecials({ scene, resolve }) {
     if (e.state?.kind === 'dragon') { e.dragon?.hide(); if (e.model) e.model.visible = true; }      // Jimmy is himself again
     if (e.state?.kind === 'hex' && e.model) e.model.rotation.y = 0;
     e.ship?.setActive(false); e.berries?.setActive(false);
+    e.lion?.setActive(false); e.trail?.setActive(false); e.dash?.setActive(false); e.spirits?.setActive(false);
     if (e.state?.kind === 'giant' && e.model) e.model.scale.setScalar(e.size);
     if (e.own) e.spec = e.own;               // (Merlin: his own again)
     e.lightning?.setActive(false); e.copter?.setActive(false);
@@ -136,7 +139,7 @@ export function createSpecials({ scene, resolve }) {
     register(id, { dogId, group, model, mixer, animations = [], getAction, setAction, own = false }) {
       const spec = SPECIALS[dogId];
       if (!spec) return;
-      const e = { id, dogId, spec, group, model, mixer, getAction, setAction, own, dragon: null, rugby: null, lightning: null, copter: null, clips: Object.fromEntries(animations.map(c => [c.name, c])),
+      const e = { id, dogId, spec, group, model, mixer, getAction, setAction, own, lion: null, trail: null, dash: null, spirits: null, dragon: null, rugby: null, lightning: null, copter: null, clips: Object.fromEntries(animations.map(c => [c.name, c])),
         state: null, override: false, jets: null, whirl: null, wave: null, flock: null, team: null, teamGltf: null, birdGltf: null };
       entries.set(id, e);
       e.own = spec; e.size = model?.scale.x ?? 1;
@@ -161,6 +164,7 @@ export function createSpecials({ scene, resolve }) {
       hideTeam(e);
       if (e.state) release(e);
       e.ship?.dispose(); e.berries?.dispose();
+      e.lion?.dispose(); e.trail?.dispose(); e.dash?.dispose(); e.spirits?.dispose();
       e.jets?.dispose(); e.whirl?.dispose(); e.wave?.dispose(); e.flock?.dispose(); e.dragon?.dispose(); e.rugby?.dispose(); e.lightning?.dispose(); e.copter?.dispose();
       entries.delete(id);
     },
@@ -227,6 +231,25 @@ export function createSpecials({ scene, resolve }) {
       } else if (kind === 'boxer') {
         // Roxy: up on her back legs and away, gloves up (Casper's upright run)
         playClip(e, 'RugbyRun', { loop: true, fade: 0.15, rate: RUGBY.runRate });
+      } else if (kind === 'lion') {
+        // Leo: the golden lion round him, and his own sprint under it
+        e.lion ??= createLionSpirit({ scene, group: e.group, size: e.size });
+        e.lion.setActive(true);
+        playClip(e, 'Sprint', { loop: true, fade: 0.1, rate: 1.25 });
+      } else if (kind === 'reap') {
+        // Grim: ghost-fire streaming off him while he runs it down (the scythe is the server's 'reaped')
+        e.trail ??= createTrail({ scene, look: 'spectre' });
+        e.trail.setActive(true);
+        playClip(e, 'Sprint', { loop: true, fade: 0.1, rate: 1.25 });
+      } else if (kind === 'ancestors') {
+        // Aztec: his ancestors rise round him (the server says who they shoot at: volley below)
+        e.spirits ??= createSpirits({ scene, group: e.group });
+        e.spirits.setActive(true);
+      } else if (kind === 'grenades') {
+        // Sarge: a grenade at each of the dogs the server names, and smoke off his heels while he dashes
+        e.dash ??= createTrail({ scene, look: 'dash' });
+        e.dash.setActive(true);
+        for (const target of targets) volleys.fire(e.group, resolve(target.id), target.flightMs / 1000, 'grenade');
       } else if (kind === 'grip') {
         e.state.spun = false;        // (Revenant: the server does it all; `grip` below draws it)
       } else if (kind === 'flush') {
@@ -245,7 +268,10 @@ export function createSpecials({ scene, resolve }) {
     },
 
     // The four of 2026-12-02 (the server's 'volleyFired', 'punched', 'specialStarted' for a grip, and 'gripBlast')
-    volley(ownerId, targets, kind) { const e = entries.get(ownerId); if (e) for (const target of targets) volleys.fire(e.group, resolve(target.id), target.flightMs / 1000, kind); },
+    volley(ownerId, targets, kind) { const e = entries.get(ownerId); if (e) for (const target of targets) { volleys.fire(e.group, resolve(target.id), target.flightMs / 1000, kind); e.spirits?.loose(); } },
+    // Grim's scythe over a dog; and the smoke where that dog goes from and is put down
+    reaped(victimId) { reaper.strike(resolve(victimId)); },
+    reapBurst(position) { reaper.burst(position); },
     punched(victimId) { volleys.pop(resolve(victimId), 'cannon'); },
     grip(ownerId, victimIds, seconds) { grip.start(resolve(ownerId), victimIds.map(id => ({ group: resolve(id), model: entries.get(id)?.model ?? null })), seconds); },
     gripBlast() { grip.blast(); },
@@ -345,8 +371,9 @@ export function createSpecials({ scene, resolve }) {
         e.rugby?.update(e.group);
         e.ship?.update(delta);
         e.berries?.update(delta, e.group);
+        e.lion?.update(delta); e.trail?.update(delta, e.group); e.dash?.update(delta, e.group); e.spirits?.update(delta);
       }
-      volleys.update(delta); grip.update(delta);
+      volleys.update(delta); grip.update(delta); reaper.update(delta);
     },
 
     physics(id) {
@@ -360,7 +387,7 @@ export function createSpecials({ scene, resolve }) {
       if (disposed) return;
       disposed = true;
       for (const id of [...entries.keys()]) this.unregister(id);
-      volleys.dispose(); grip.dispose();
+      volleys.dispose(); grip.dispose(); reaper.dispose();
       cache.clear();
     },
   };

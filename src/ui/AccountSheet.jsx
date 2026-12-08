@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { account } from '../session/account.js';
 import { useAccount } from './useAccount.js';
 import { DOGS } from '../config/dogs.js';
+import { onTouch } from '../touch.js';
 
 // Signing in: the badge at the top right of the home screen, and the box it opens (sign in, create an
 // account, choose a username after a first Google sign-in, or, signed in, your numbers and Sign Out).
@@ -189,7 +190,8 @@ export function AccountSheet({ mode: startMode = 'signin', notice = '', close })
   const { user, pending } = useAccount();
   const [mode, setMode] = useState(startMode);
   const card = useRef(null);
-  useEffect(() => { card.current?.querySelector('input, button')?.focus(); }, [mode]);
+  // (not on a phone, where a box given the cursor opens the keyboard and the typing bar: src/typingBar.js)
+  useEffect(() => { if (!onTouch) card.current?.querySelector('input, button')?.focus(); }, [mode]);
   return (
     <div className="zr-sheet" onClick={close}>
       <div className="zr-card zr-card--account" ref={card} role="dialog" aria-label="Your account" onClick={event => event.stopPropagation()}>

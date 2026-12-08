@@ -52,7 +52,7 @@ const io = new Server(httpServer, {
   }
 });
 
-const DOGS = ['gsp', 'second_dog', 'black_lab', 'ralph', 'pablo', 'kombu', 'rocky', 'enzo', 'baz_naz', 'jazz', 'casper', 'jimmy', 'ziggy', 'barney', 'merlin', 'nacho', 'berri', 'blackbeard', 'roxy', 'revenant'];
+const DOGS = ['gsp', 'second_dog', 'black_lab', 'ralph', 'pablo', 'kombu', 'rocky', 'enzo', 'baz_naz', 'jazz', 'casper', 'jimmy', 'ziggy', 'barney', 'merlin', 'nacho', 'berri', 'blackbeard', 'roxy', 'revenant', 'leo', 'grim', 'aztec', 'sarge'];
 const MAX_PLAYERS = RACE_DOGS;
 const LOCAL_SEATS = LOCAL_PLAYERS;       // the most players at one split screen
 const LOBBY_BROWSER = 'lobby-browser';
@@ -533,6 +533,7 @@ function startSpecial(room, player) {
   const started = { playerId: player.id, kind: spec.kind, durationMs, ...(as !== player.dog ? { as } : {}) };
   if (spec.kind === 'flush') started.targets = sendPheasants(room, player);
   if (spec.kind === 'berries') started.targets = sendVolley(room, player, berryTargets(room, player, spec.berries), 'berry');
+  if (spec.grenades) started.targets = lobGrenades(room, player, spec.grenades);
   if (spec.fireworks) started.fireworks = dragonFireworks(spec, place, standings.length), dragonFire(room, player, spec, started.fireworks);
   io.to(room.code).emit('specialStarted', started);
   botDrivers.get(player)?.specialStarted();
@@ -547,6 +548,8 @@ function endSpecial(room, player, reason) {
   io.to(room.code).emit('specialEnded', { playerId: player.id, reason });
   // Casper's Try Time, run to its end: the ball goes up the road after the leader
   if (reason === 'done' && active.spec.pass && room.status === 'racing' && !player.finished) launchFirework(room, player, { look: 'rugby' });
+  // Grim's Reaper's Toll, run to its end: the scythe falls on the dog nearest him
+  if (reason === 'done' && active.spec.reap && room.status === 'racing' && !player.finished) reap(room, player, active.spec.reap);
 }
 
 // Jimmy's Dragon Dance: a firework after the leader now, and another every `everyMs` until he has sent `count`.
@@ -855,7 +858,71 @@ function broadside(room, owner, spec, dogs) {
     && Math.hypot(victim.position[0] - owner.position[0], victim.position[2] - owner.position[2]) <= spec.cannon.range);
   if (!targets.length) return;
   for (const victim of targets) fired[victim.id] = now;
-  io.to(room.code).emit('volleyFired', { owner: owner.id, kind: 'cannon', targets: sendVolley(room, owner, targets, 'cannon', spec.cannon.flightMs) });
+  const shot = spec.cannon.shot ?? 'cannon';            // (Aztec's ancestors shoot spears by the same rule)
+  io.to(room.code).emit('volleyFired', { owner: owner.id, kind: shot, targets: sendVolley(room, owner, targets, shot, spec.cannon.flightMs) });
+}
+
+// ---------------------------------
+// THE FOUR OF 2026-12-08: Leo's lion is a ramming special like Pablo's sled (checkSpecialContacts), and Aztec's ancestors
+// shoot by the rule of Blackbeard's cannon (broadside); Sarge's grenades and Grim's scythe are here
+// ---------------------------------
+
+// Sarge's grenades: one at each of the dogs nearest in front of him within range (then behind).  Each comes down where its
+// dog is by then, and every dog within the blast of that goes down with it (never Sarge).  Returns [{ id, flightMs }]
+function lobGrenades(room, owner, rule) {
+  const near = victim => Math.hypot(victim.position[0] - owner.position[0], victim.position[2] - owner.position[2]) <= rule.range;
+  const victims = berryTargets(room, owner, room.players.size).filter(near).slice(0, rule.count);
+  return victims.map((victim) => {
+    const timer = setTimeout(() => {
+      room.specialTimers.delete(timer);
+      if (rooms.get(room.code) !== room || room.status !== 'racing' || room.players.get(victim.id) !== victim) return;
+      const at = [...victim.position];
+      const caught = [...room.players.values()].filter(dog => dog !== owner && hittable(dog) && Math.abs(dog.position[1] - at[1]) <= SPECIAL_HIT.clearHeight
+        && Math.hypot(dog.position[0] - at[0], dog.position[2] - at[2]) <= rule.blast);
+      io.to(room.code).emit('volleyLanded', { owner: owner.id, playerId: victim.id, hit: caught.includes(victim), kind: 'grenade', position: at });
+      for (const dog of caught) hitPlayer(room, dog, owner.id, SPECIAL_ITEM);
+    }, rule.flightMs);
+    room.specialTimers.add(timer);
+    return { id: victim.id, flightMs: rule.flightMs };
+  });
+}
+
+// Grim's scythe: the dog nearest him (ahead or behind) is cut down, and a moment later put down at the very back of the
+// race: a few metres behind whoever is last, with that dog's lap and checkpoints, by the road a spell takes a dog
+// (burrowRides).  A golden collar turns it away; a dog in the air or underground is out of reach
+function reap(room, owner, rule) {
+  const now = Date.now(), far = dog => Math.hypot(dog.position[0] - owner.position[0], dog.position[2] - owner.position[2]);
+  const victim = [...room.players.values()].filter(dog => dog !== owner && !dog.finished && !burrowRides.has(dog) && !flying(dog) && !(now < dog.shieldUntil)
+    && !raceStateOf(room, dog)?.launch && !raceStateOf(room, dog)?.fall).sort((a, b) => far(a) - far(b))[0];
+  if (!victim) return;
+  endSpecial(room, victim, 'hit');
+  victim.hitImmuneUntil = 0;
+  hitPlayer(room, victim, owner.id, SPECIAL_ITEM);
+  io.to(room.code).emit('reaped', { playerId: victim.id, by: owner.id });
+  const timer = setTimeout(() => {
+    room.specialTimers.delete(timer);
+    if (rooms.get(room.code) !== room || room.status !== 'racing' || room.players.get(victim.id) !== victim || victim.finished) return;
+    if (burrowRides.has(victim) || raceStateOf(room, victim)?.launch || raceStateOf(room, victim)?.fall) return;
+    const order = raceStandings(room).map(entry => room.players.get(entry.playerId)).filter(dog => dog && !dog.finished);
+    const last = order.filter(dog => dog !== victim).at(-1);
+    if (!last || order.at(-1) === victim) return;                    // (it is last already: the fall is all it gets)
+    const route = fireworkRoute(room.mapId), s = route.sAt(last.position);
+    if (s - rule.behind < 2) return;                                 // (not back across the line)
+    const p = route.pointAt(s - rule.behind), b = forwardOf(last.rotation);
+    // (on the road's own line there, at the height of the road if it knows it, else the last dog's)
+    const exit = Number.isFinite(p.x) ? [p.x, Number.isFinite(p.y) ? p.y : last.position[1], p.z] : [last.position[0] - b[0] * rule.behind, last.position[1], last.position[2] - b[2] * rule.behind];
+    const tunnel = {
+      id: 'spell', kelp: true, spell: true, name: 'Reaped', entry: [...victim.position], entryYaw: victim.rotation,
+      exit, exitYaw: last.rotation, exitS: route.sAt(exit), lap: last.lap, checkpoint: last.checkpoint,
+      landed: MAPS[room.mapId].checkpoints.slice(0, last.checkpoint).some(cp => cp.launchLanding),
+      duration: rule.rideSeconds, boostSeconds: 0, speedMultiplier: 1,
+    };
+    burrowRides.set(victim, { tunnel, startedAt: Date.now() });
+    victim.animation = 'Jump';
+    io.to(room.code).emit('playerBurrowEntered', { playerId: victim.id, tunnelId: tunnel.id, duration: tunnel.duration, spell: true, reaped: true, say: 'REAPED!',
+      tunnel: { id: tunnel.id, name: tunnel.name, entry: tunnel.entry, entryYaw: tunnel.entryYaw, exit: tunnel.exit } });
+  }, rule.afterMs);
+  room.specialTimers.add(timer);
 }
 
 // Roxy's punch: a knock-out like any special's hit, and everyone is told it was a punch, so that the dog is seen sent spinning

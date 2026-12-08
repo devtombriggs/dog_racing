@@ -28,6 +28,14 @@
 //                            three seconds; then the whole field is shuffled, each dog put where another was, and Merlin
 //                            always comes down in 2nd place
 //
+//   Leo    — Lion's Pride:    six seconds as a golden lion: much faster, and any dog in his way is knocked flying
+//   Grim   — Reaper's Toll:   four seconds of spectral speed; then his scythe falls on the dog nearest him, which is knocked
+//                             over and sent to the very back of the race
+//   Aztec  — Call of the Ancestors:  for six seconds the spirits of his ancestors run with him, and every dog that comes near
+//                             gets an arrow or a spear
+//   Sarge  — Fire in the Hole:  a grenade each for the three dogs nearest ahead of him (anyone standing close goes down with
+//                             them), and a dash
+//
 // The dog in first place never gets one; for everyone else the chance rises the further back they are.
 // Nothing knocks a dog out of its special: while it lasts, whatever is thrown, dropped or driven at
 // the dog (another dog's special included) bounces off.  A fall or a catapult still ends it.
@@ -101,6 +109,23 @@ export const SPECIALS = {
   // He sees every dog in front of him within `grip.sees` metres: they are held in the air for `grip.liftMs`, then the laser
   // knocks them over, and `grip.thenMs` later he is put down beside whoever is 2nd.  The server runs it all (deathGrip)
   revenant: { kind: 'grip', name: 'Death Grip', durationMs: 2400, minPlace: 3, grip: { sees: 130, liftMs: 1500, hold: 0.05, thenMs: 500, ahead: 6 } },
+  // The four of 2026-12-08 (Tom's briefs, in his words, are beside each; every number is mine):
+  // Leo: "should transform into a golden lion like the photo and gain movement speed and hit anyone on route".  Any dog he
+  // runs into goes down (hitRadius round him, reach in front), as with Pablo's sled
+  leo: { kind: 'lion', name: 'Lion’s Pride', durationMs: 6000, speed: 1.6, hitRadius: 2.6, reach: 3 },
+  // Grim: "should gain movement speed then kill the closest dog to him, sending him to the back of the race".  When his
+  // time is up (not if he is knocked out of it) the nearest dog to him, ahead or behind, is cut down: knocked over, and
+  // `reap.afterMs` later put down `reap.behind` metres behind the last dog in the race (a golden collar saves it, and so
+  // does being in the air or underground).  A dog that is last already is only knocked over
+  grim: { kind: 'reap', name: 'Reaper’s Toll', durationMs: 4000, speed: 1.5, reap: { behind: 8, afterMs: 650, rideSeconds: 1.1 } },
+  // Aztec: "should call on the ancestors and fire bow and arrows/spears at nearby dogs".  As Blackbeard's cannon, without the
+  // ship or the speed: any dog within `cannon.range` of him while it lasts is shot at (again after `reloadMs` if it is still
+  // there); what flies is `shot`
+  aztec: { kind: 'ancestors', name: 'Call of the Ancestors', durationMs: 6000, cannon: { range: 34, reloadMs: 2500, flightMs: 600, shot: 'spear' } },
+  // Sarge: "should throw grenades and gain a dash".  A grenade at each of the `count` dogs nearest in front of him within
+  // `range` (then behind, if fewer are ahead); each lands `flightMs` later where its dog then is, and every dog within
+  // `blast` of that is knocked over.  He runs `speed` times faster for `durationMs`
+  sarge: { kind: 'grenades', name: 'Fire in the Hole', durationMs: 3500, speed: 1.6, grenades: { count: 3, range: 80, blast: 5, flightMs: 1100 } },
   black_lab: { kind: 'wave', name: 'Surf’s Up', durationMs: 5000, speed: 1.9, hitRadius: 2.8, reach: 2, steerLocked: true, wander: 0.5 },
 };
 

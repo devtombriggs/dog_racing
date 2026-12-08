@@ -4,6 +4,7 @@ import './index.css'
 import './ui/menu.css'
 import App from './App.jsx'
 import { startTv } from './tv.js'
+import './typingBar.js'
 
 startTv()
 

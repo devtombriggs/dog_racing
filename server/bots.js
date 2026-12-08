@@ -581,6 +581,8 @@ export function createBot({ mapId, dog, level = 'medium', seed = 1, heightAt = n
         if (special.kind === 'jet') return true;
         if (special.kind === 'dragon') return !leading || heldFor > 8;                         // Jimmy's fireworks want a leader to go after
         if (special.kind === 'flush' || special.kind === 'kelp' || special.kind === 'sheep' || special.kind === 'quake') return !leading || heldFor > 8;
+        if (special.kind === 'reap' || special.kind === 'ancestors') return inFront(32, 40) || behind(25, 40) || heldFor > 8;       // Grim's scythe and Aztec's ancestors want a dog near, anywhere
+        if (special.kind === 'grenades') return inFront(70, 80) || heldFor > 6;
         if (special.kind === 'rope') return inFront(aim ? 14 : 22, 40) || heldFor > 6;      // the twins' rope: with anyone at all just up the road
         return inFront(aim ? 22 : 35, aim ? 4 : 8) || heldFor > 6;    // the sled, the spin, the wave: with someone to run into
       default: return true;

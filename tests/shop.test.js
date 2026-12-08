@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb, AccountError } from '../server/db.js';
 import { createAccounts } from '../server/accounts.js';
-import { SHOP_ITEMS, SHOP_ITEM, PLACE_COINS, DID_NOT_FINISH, LOCKED_DOGS, SLOTS, RARITY, coinsForRace, coinsForGrandPrix, dogUnlocked, fitsDog, cosmeticsFor } from '../shared/shop.js';
+import { SHOP_ITEMS, SHOP_ITEM, PLACE_COINS, DID_NOT_FINISH, LOCKED_DOGS, SLOTS, RARITY, coinsForRace, coinsForGrandPrix, dogUnlocked, fitsDog, cosmeticsFor, FREED_DOGS } from '../shared/shop.js';
 
 function call(accounts, method, path, { body, cookie = '' } = {}) {
   return new Promise((resolve) => {
@@ -53,10 +53,12 @@ test('the shop\'s prices: silly things to wear are cheap, skins dearer, characte
   for (const item of SHOP_ITEMS.filter(each => each.kind === 'accessory')) assert.ok(RARITY[item.rarity], `${item.id} has a rarity`);
   assert.equal(SHOP_ITEM.hat_santa.slot, 'head'); assert.equal(SHOP_ITEM.hat_santa.dogs, undefined, 'the Santa hat fits every dog');
   assert.deepEqual(SHOP_ITEM.coat_pippa.dogs, ['gsp']); assert.equal(SHOP_ITEM.coat_pippa.slot, 'body');
-  assert.deepEqual(Object.keys(LOCKED_DOGS).sort(), ['barney', 'berri', 'blackbeard', 'merlin', 'nacho', 'revenant', 'roxy', 'ziggy']);
+  assert.deepEqual(Object.keys(LOCKED_DOGS).sort(), ['aztec', 'blackbeard', 'grim', 'leo', 'merlin', 'nacho', 'revenant', 'ziggy']);
   // (Tom, 2026-12-02: three tiers.  Barney, Ziggy, Nacho, Berri and Roxy the same; Blackbeard and Merlin more; Revenant most)
   const cost = dog => SHOP_ITEM[`dog_${dog}`].price;
-  assert.ok(new Set(['barney', 'ziggy', 'nacho', 'berri', 'roxy'].map(cost)).size === 1 && cost('blackbeard') === cost('merlin') && cost('merlin') > cost('roxy') && cost('revenant') > cost('merlin'));         // (Jimmy was the first; he is free again)
+  // (Tom, 2026-12-08: Grim, Leo, Revenant and Merlin at the top; Aztec and Blackbeard below; Berri, Barney, Roxy and Sarge free)
+  assert.ok(cost('ziggy') === cost('nacho') && cost('blackbeard') === cost('aztec') && cost('aztec') > cost('ziggy') && new Set(['merlin', 'leo', 'grim', 'revenant'].map(cost)).size === 1 && cost('grim') > cost('aztec'));
+  for (const dog of ['berri', 'barney', 'roxy', 'sarge']) assert.ok(dogUnlocked(dog, []), `${dog} is free`);         // (Jimmy was the first; he is free again)
   assert.ok(dogUnlocked('jimmy', []));
   assert.equal(new Set(SHOP_ITEMS.map(item => item.id)).size, SHOP_ITEMS.length);
   for (const item of SHOP_ITEMS) { assert.ok(item.price > 0 && item.name && item.blurb); if (item.kind === 'accessory') assert.ok(SLOTS[item.slot]); }
@@ -140,6 +142,17 @@ test('the requests: who is signed in comes with their wallet; buying and putting
   assert.equal((await call(accounts, 'POST', '/api/shop/equip', { cookie, body: { dog: 'gsp', slot: 'body', itemId: 'hat_santa' } })).status, 400);
   const off = await call(accounts, 'POST', '/api/shop/equip', { cookie, body: { dog: 'gsp', slot: 'head', itemId: null } });
   assert.deepEqual(off.body.wallet.equipped, {});
+  db.close();
+});
+
+test('a dog that was sold and is free now: whoever bought it gets its price back, once (Tom, 2026-12-08)', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'zr-freed-')), 'db.sqlite'), db = openDb(path), raw = new DatabaseSync(path);
+  const pat = db.createPasswordUser({ email: 'pat@example.com', username: 'Pat', password: 'longenough' });
+  db.addCoins(pat.id, 400);
+  raw.prepare('INSERT INTO purchases (user_id, item_id, price, bought_at) VALUES (?, ?, ?, ?)').run(pat.id, 'dog_barney', 5000, Date.now());
+  raw.prepare('INSERT INTO purchases (user_id, item_id, price, bought_at) VALUES (?, ?, ?, ?)').run(pat.id, 'dog_roxy', 5000, Date.now()); raw.close();
+  assert.deepEqual(db.wallet(pat.id), { coins: 400 + FREED_DOGS.dog_barney + FREED_DOGS.dog_roxy, owned: [], equipped: {} });
+  assert.equal(db.wallet(pat.id).coins, 10400, 'only once');
   db.close();
 });
 
