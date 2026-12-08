@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { settings, QUALITY, CAMERA_DISTANCE, HUD_SCALE } from '../settings.js';
+import { settings, QUALITY, CAMERA_DISTANCE, CAMERA_HEIGHT, CAMERA_FOLLOW, HUD_SCALE } from '../settings.js';
 
 // Picture, camera and motion settings (src/settings.js), in the home screen's Settings and the race menu.
 // `inRace`: quality's anti-aliasing is decided when a race is built, so a change to it there takes effect next race.
@@ -23,6 +23,18 @@ export function GameSettings({ inRace = false }) {
         <b>{percent(s.cameraDistance)}</b>
       </label>
       <label className="zr-volume__row">
+        <span>Camera height</span>
+        <input type="range" min={CAMERA_HEIGHT.min * 100} max={CAMERA_HEIGHT.max * 100} step={CAMERA_HEIGHT.step * 100} value={Math.round(s.cameraHeight * 100)} aria-label="Camera height"
+          onChange={event => settings.set({ cameraHeight: Number(event.target.value) / 100 })} />
+        <b>{percent(s.cameraHeight)}</b>
+      </label>
+      <label className="zr-volume__row">
+        <span>Camera follow<small>Lower swings round lazily, higher stays locked behind</small></span>
+        <input type="range" min={CAMERA_FOLLOW.min * 100} max={CAMERA_FOLLOW.max * 100} step={CAMERA_FOLLOW.step * 100} value={Math.round(s.cameraFollow * 100)} aria-label="Camera follow"
+          onChange={event => settings.set({ cameraFollow: Number(event.target.value) / 100 })} />
+        <b>{percent(s.cameraFollow)}</b>
+      </label>
+      <label className="zr-volume__row">
         <span>Readout size<small>Lap, places, speed and the course map</small></span>
         <input type="range" min={HUD_SCALE.min * 100} max={HUD_SCALE.max * 100} step={HUD_SCALE.step * 100} value={Math.round(s.hudScale * 100)} aria-label="Readout size"
           onChange={event => settings.set({ hudScale: Number(event.target.value) / 100 })} />
@@ -30,11 +42,11 @@ export function GameSettings({ inRace = false }) {
       </label>
       <label className="zr-toggle">
         <input type="checkbox" checked={s.cameraShake} onChange={event => settings.set({ cameraShake: event.target.checked })} />
-        <span>Camera shake<small>The picture shakes in an earthquake</small></span>
+        <span>Camera shake<small>The picture shakes when the dog is hit, and in an earthquake</small></span>
       </label>
       <label className="zr-toggle">
         <input type="checkbox" checked={s.reducedMotion} onChange={event => settings.set({ reducedMotion: event.target.checked })} />
-        <span>Reduced motion<small>No camera shake, no widening of the view in a boost, calmer menus</small></span>
+        <span>Reduced motion<small>No camera shake, lean or dip, no widening of the view in a boost, calmer menus</small></span>
       </label>
       <label className="zr-toggle">
         <input type="checkbox" checked={s.showPerf} onChange={event => settings.set({ showPerf: event.target.checked })} />

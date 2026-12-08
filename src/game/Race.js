@@ -670,7 +670,8 @@ export class Race {
       // (a phone: the same view through a longer lens, so the dogs are bigger)
       const zoom = phoneZoom();
       // (reduced motion, src/settings.js: the view does not widen in a boost)
-      const fov = settings.state.reducedMotion ? 75 : local.fov;
+      // (and a little wider the faster the dog is going, before any boost: up to 4 degrees at a flat-out sprint)
+      const fov = settings.state.reducedMotion ? 75 : local.fov + 4 * Math.max(0, Math.min(1, (local.currentSpeed - local.runSpeed) / Math.max(0.1, local.sprintSpeed - local.runSpeed)));
       this.chaseCamera.easeFov(zoom === 1 ? fov : 2 * Math.atan(Math.tan(fov * Math.PI / 360) / zoom) * 180 / Math.PI, delta);
       local.update(delta);
       this.perf.lap('dog');
@@ -733,6 +734,9 @@ export class Race {
     remotes.forEach(remote => tickCosmetics(remote, delta, remote.speed));
 
     this.chaseCamera.reach = specials.physics(watched?.id ?? local.id)?.giant ? 1.6 : specials.physics(watched?.id ?? local.id)?.camera ?? 1;         // (Nacho's Gigante Mode: back far enough to see all of him)
+    // (what the dog is doing, for the camera to answer: its pace, and how hard it is turning)
+    this.chaseCamera.pace = watched ? Math.min(1, (watched.speed ?? 0) / local.sprintSpeed) : Math.max(0, local.currentSpeed) / local.sprintSpeed;
+    this.chaseCamera.turning = watched ? 0 : Math.max(-1, Math.min(1, local.yawRate / 1.6));
     this.chaseCamera.update(delta, watched ? false : Boolean(local.launchFlight), !watched && canMove && this.input.lookBack);
     if (settings.state.cameraShake && !settings.state.reducedMotion) this.quake.shake(this.stage.camera);
     this.herds?.update(this.stage.camera, this.stage.scene.fog);

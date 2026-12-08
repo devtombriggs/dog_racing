@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { settings } from '../settings.js';
 
 const SMOOTHNESS = 6;
+const LOOK = { ahead: 2.6, intoBend: 1.6 };      // metres the camera looks up the road at full pace, and into a bend at full lock
+const JOLT = { sway: 0.32 };                    // metres the camera is thrown by the hardest knock
 
 // The camera behind the player's dog
 export class ChaseCamera {
@@ -24,6 +26,13 @@ export class ChaseCamera {
     // the camera eases to it
     this.reach = 1; this.reached = 1;
     this.rear = false;       // looking behind: the camera is in front of the dog, looking back past it
+    // What the dog is doing, for the camera to answer (2026-12-08; set each frame by the race, all optional):
+    //   pace    0 standing to 1 flat out, and beyond in a boost: the camera looks further up the road the faster it goes
+    //   turning how hard it is turning, -1 right to 1 left: the camera looks a little into the bend
+    this.pace = 0; this.turning = 0;
+    this.ahead = 0; this.lean = 0;      // (eased)
+    this.jolt = 0; this.joltAt = 0;     // a knock: how hard (0 to 1), and how long ago (seconds)
+    this.dip = 0;                       // a landing: the camera sinks this far (m) and comes back
 
     this.snap();
     camera.lookAt(target.position.x, target.position.y + this.lookHeight, target.position.z);
@@ -31,8 +40,9 @@ export class ChaseCamera {
 
   #place() {
     this.turn.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.heading());
-    // (the player's own camera distance, src/settings.js: further back is higher too)
+    // (the player's own camera distance and height, src/settings.js: further back is higher too)
     const offset = this.offset.clone().multiplyScalar(this.reached * settings.state.cameraDistance);
+    offset.y *= settings.state.cameraHeight;
     if (this.rear) offset.z = -offset.z;
     return this.target.position.clone().add(offset.applyQuaternion(this.turn));
   }
@@ -68,14 +78,43 @@ export class ChaseCamera {
     this.reached += (this.reach - this.reached) * (1 - Math.exp(-5 * delta));
     const place = this.#place();
     this.confine?.(place, this.target.position);
+    // (how closely it follows is the player's to set: src/settings.js `cameraFollow`)
     if (rigid) this.camera.position.copy(place);
-    else this.camera.position.lerp(place, 1 - Math.exp(-SMOOTHNESS * delta));
+    else this.camera.position.lerp(place, 1 - Math.exp(-SMOOTHNESS * settings.state.cameraFollow * delta));
     // (and where it has got to on the way there: easing round a corner must not take it through the wall either)
     this.confine?.(this.camera.position, this.target.position);
 
     const lookTarget = this.target.position.clone();
     lookTarget.y += this.lookHeight * this.reached;
+    // Up the road, and a little into the bend: the faster the dog, the further ahead of it the camera looks
+    const calm = settings.state.reducedMotion;
+    this.ahead += ((rear ? 0 : Math.min(1.3, this.pace) * LOOK.ahead) - this.ahead) * (1 - Math.exp(-3 * delta));
+    this.lean += ((rear || calm ? 0 : this.turning * LOOK.intoBend * Math.min(1, this.pace)) - this.lean) * (1 - Math.exp(-4 * delta));
+    if (this.ahead > 0.01 || Math.abs(this.lean) > 0.01) {
+      const yaw = this.heading(), sin = Math.sin(yaw), cos = Math.cos(yaw);
+      // (forward is +z turned by the heading; left of it is +x turned by the heading)
+      lookTarget.x += sin * this.ahead + cos * this.lean;
+      lookTarget.z += cos * this.ahead - sin * this.lean;
+    }
+    // A landing: down a little and back up.  A knock: a short shake that dies away.  (Neither with reduced motion, nor the
+    // shake with camera shake off)
+    if (this.dip > 0.001) { this.dip *= Math.exp(-9 * delta); if (!calm) { this.camera.position.y -= this.dip; lookTarget.y -= this.dip * 0.5; } }
+    if (this.jolt > 0.001) {
+      this.joltAt += delta;
+      const left = this.jolt * Math.exp(-7 * this.joltAt);
+      if (left < 0.004) this.jolt = 0;
+      else if (!calm && settings.state.cameraShake) {
+        this.camera.position.x += Math.sin(this.joltAt * 61) * left * JOLT.sway;
+        this.camera.position.y += Math.sin(this.joltAt * 47 + 1.3) * left * JOLT.sway * 0.7;
+      }
+    }
     this.camera.lookAt(lookTarget);
+  }
+
+  /** A knock (0 to 1): hit by something, into a wall.  The hardest one going is the one felt. */
+  knock(strength) { if (strength >= this.jolt * Math.exp(-7 * this.joltAt)) { this.jolt = Math.min(1, strength); this.joltAt = 0; } }
+  /** Down from a jump: how fast it was falling (m/s) */
+  land(fallSpeed) { this.dip = Math.max(this.dip, Math.min(0.45, Math.max(0, fallSpeed - 4) * 0.04));
   }
 }
 

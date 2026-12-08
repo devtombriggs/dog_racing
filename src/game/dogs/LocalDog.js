@@ -361,6 +361,7 @@ export class LocalDog extends DogAvatar {
   hit(stunMs) {
     this.stunLength = stunMs;
     sfx.play('hit');
+    this.race.chaseCamera?.knock(1);
     this.race.input.rumble(1, 350);
     this.stunUntil = performance.now() + stunMs; this.trick = null;        // (knocked out of an air trick)
     this.currentSpeed *= 0.15;
@@ -479,7 +480,7 @@ export class LocalDog extends DogAvatar {
     if (frame.special || ground < WALL.softBelow || this.currentSpeed <= 0) return;
     const now = performance.now(), travelled = Math.abs(this.currentSpeed) * frame.delta;
     this.#endDrift(false, true);
-    if (now - this.wallAt > WALL.again * 1000 && this.currentSpeed > this.runSpeed) { sfx.play('wall'); this.race.input.rumble(0.7, 120); }
+    if (now - this.wallAt > WALL.again * 1000 && this.currentSpeed > this.runSpeed) { sfx.play('wall'); this.race.input.rumble(0.7, 120); this.race.chaseCamera?.knock(0.45); }
     // (in accessibility mode the dog skids by itself: a wall costs it less)
     const cost = this.race.session.state.accessibilityMode ? AUTO_DRIFT.wall : 1, was = this.currentSpeed;
     if (now - this.wallAt > WALL.again * 1000 && travelled > 1e-4) {
@@ -1148,6 +1149,7 @@ export class LocalDog extends DogAvatar {
         this.groundY = under;
         if (!this.jumpedFromOffTrack) this.trickAir = true;        // (out over a drop: long enough in the air for a trick)
       } else if (this.jumpHeight <= 0) {
+        this.race.chaseCamera?.land(-this.verticalVelocity);
         this.jumpHeight = 0;
         this.verticalVelocity = 0;
         this.isJumping = false;

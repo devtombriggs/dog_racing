@@ -18,9 +18,12 @@ export const QUALITY = {
 };
 export const CAMERA_DISTANCE = { min: 0.8, max: 1.4, step: 0.05 };
 export const HUD_SCALE = { min: 0.8, max: 1.3, step: 0.05 };
+export const CAMERA_HEIGHT = { min: 0.7, max: 1.5, step: 0.05 };
+// how closely the camera keeps behind the dog: lower swings round more lazily, higher is locked on
+export const CAMERA_FOLLOW = { min: 0.5, max: 2, step: 0.1 };
 
 const reducedByDefault = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
-const DEFAULTS = () => ({ quality: 'medium', cameraDistance: 1, cameraShake: true, reducedMotion: reducedByDefault(), hudScale: 1, showPerf: false });
+const DEFAULTS = () => ({ quality: 'medium', cameraDistance: 1, cameraHeight: 1, cameraFollow: 1, cameraShake: true, reducedMotion: reducedByDefault(), hudScale: 1, showPerf: false });
 const clamp = (n, { min, max }, fallback) => (Number.isFinite(Number(n)) ? Math.min(max, Math.max(min, Number(n))) : fallback);
 
 /** Only what a setting may be (anything else in storage is ignored) */
@@ -29,6 +32,8 @@ export function cleanSettings(raw, defaults = DEFAULTS()) {
   return {
     quality: QUALITY[r.quality] ? r.quality : defaults.quality,
     cameraDistance: clamp(r.cameraDistance, CAMERA_DISTANCE, defaults.cameraDistance),
+    cameraHeight: clamp(r.cameraHeight, CAMERA_HEIGHT, defaults.cameraHeight),
+    cameraFollow: clamp(r.cameraFollow, CAMERA_FOLLOW, defaults.cameraFollow),
     cameraShake: typeof r.cameraShake === 'boolean' ? r.cameraShake : defaults.cameraShake,
     reducedMotion: typeof r.reducedMotion === 'boolean' ? r.reducedMotion : defaults.reducedMotion,
     hudScale: clamp(r.hudScale, HUD_SCALE, defaults.hudScale),
