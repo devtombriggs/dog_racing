@@ -8,6 +8,7 @@ import { account } from '../session/account.js';
 import { onTouch } from '../touch.js';
 import { Coins } from './shopArt.jsx';
 import { ProfileSheet } from './ProfileSheet.jsx';
+import { GameSettings } from './GameSettings.jsx';
 
 // The first screen: how you want to play, and who you are (the badge at the top right).
 //   Single Player   (Tom, 2026-11-19: no Grand Prix or Maps buttons here for now)
@@ -34,6 +35,7 @@ function Settings({ session, state, close }) {
       <div className="zr-card" role="dialog" aria-label="Settings" onClick={event => event.stopPropagation()}>
         <h2>Settings</h2>
         <VolumeSliders />
+        <GameSettings />
         {fullscreen.available && (
           <label className="zr-toggle">
             <input type="checkbox" checked={full} onChange={() => fullscreen.toggle()} />

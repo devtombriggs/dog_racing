@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { settings } from '../settings.js';
 
 const SMOOTHNESS = 6;
 
@@ -30,7 +31,8 @@ export class ChaseCamera {
 
   #place() {
     this.turn.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.heading());
-    const offset = this.offset.clone().multiplyScalar(this.reached);
+    // (the player's own camera distance, src/settings.js: further back is higher too)
+    const offset = this.offset.clone().multiplyScalar(this.reached * settings.state.cameraDistance);
     if (this.rear) offset.z = -offset.z;
     return this.target.position.clone().add(offset.applyQuaternion(this.turn));
   }

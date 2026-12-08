@@ -55,7 +55,7 @@ html, body, #root {
 
 /* ---------- the race HUD: lap and item top right, speed bottom right; small, and sized by the screen ---------- */
 .race-hud, .race-speed {
-  --hud: clamp(15px, 2.6vmin, 28px);                 /* (everything in here is a share of this) */
+  --hud: calc(clamp(15px, 2.6vmin, 28px) * var(--hud-scale, 1));                 /* (everything in here is a share of this) */
   position: absolute; right: calc(var(--hud) * 0.8); z-index: 10;
   pointer-events: none; user-select: none;
   color: #fff; font: 400 var(--hud)/1 var(--zr-display); letter-spacing: 0.03em;

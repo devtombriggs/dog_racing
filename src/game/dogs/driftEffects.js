@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SHAPES } from '../../cosmetics/trails.js';
+import { settings } from '../../settings.js';
 
 // What a skid throws up: the dust it kicks out, blue sparks at the dog's back paws once the skid is worth
 // a boost (the only colour: Tom, 2026-11-23), a burst of both when it lets go into that boost, and a blue
@@ -61,6 +62,9 @@ export function pool(scene, count, material, { gravity, drag }) {
 
   return {
     emit(at, speed, seconds, hex) {
+      // (picture quality Low, src/settings.js: half of every effect's particles are left out)
+      const share = settings.quality.effects;
+      if (share < 1 && Math.random() > share) return;
       const i = next; next = (next + 1) % count;
       positions.set([at.x, at.y, at.z], i * 3);
       velocity.set([speed.x, speed.y, speed.z], i * 3);

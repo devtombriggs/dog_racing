@@ -3,6 +3,7 @@ import { fullscreen } from '../../fullscreen.js';
 import { gameAudio } from '../../audio/GameAudio.js';
 import { useMuted } from '../useMuted.js';
 import { VolumeSliders } from '../VolumeSliders.jsx';
+import { GameSettings } from '../GameSettings.jsx';
 
 // The menu over the race: Esc opens and closes it.  Resume, full screen on or off, sound on or off,
 // back to the main menu.
@@ -47,6 +48,7 @@ export function PauseMenu({ session }) {
         )}
         <button className="zr-btn" aria-pressed={muted} onClick={() => gameAudio.toggleMuted()}>Sound: {muted ? 'off' : 'on'}</button>
         <VolumeSliders />
+        <details className="zr-settings__more"><summary>Picture and camera</summary><GameSettings inRace /></details>
         {/* (back to the lobby at any time: Tom, 2026-11-27.  With other players the race carries on and the dog runs itself) */}
         <button className="zr-btn" onClick={() => { setOpen(false); session.backToLobby(); }}>{session.singlePlayer ? 'Back to Dog Select' : 'Back to Lobby'}</button>
         <button className="zr-btn zr-btn--quiet" onClick={session.leaveGame}>Quit to Main Menu</button>

@@ -1,3 +1,5 @@
+import { settings } from '../settings.js';
+import { createPerfOverlay } from './perfOverlay.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/Addons.js';
 import { MAPS, DEFAULT_MAP, PROCEDURAL_TRACKS } from '../../shared/maps.js';
@@ -55,6 +57,7 @@ export class Race {
     const socket = this.socket;
 
     this.stage = new RaceScene(container, MAPS[mapId]);
+    this.perf = createPerfOverlay(this.stage.renderer);
     const { scene, renderer } = this.stage;
     this.loader = new GLTFLoader();
 
@@ -651,7 +654,9 @@ export class Race {
 
       // (a phone: the same view through a longer lens, so the dogs are bigger)
       const zoom = phoneZoom();
-      this.chaseCamera.easeFov(zoom === 1 ? local.fov : 2 * Math.atan(Math.tan(local.fov * Math.PI / 360) / zoom) * 180 / Math.PI, delta);
+      // (reduced motion, src/settings.js: the view does not widen in a boost)
+      const fov = settings.state.reducedMotion ? 75 : local.fov;
+      this.chaseCamera.easeFov(zoom === 1 ? fov : 2 * Math.atan(Math.tan(fov * Math.PI / 360) / zoom) * 180 / Math.PI, delta);
       local.update(delta);
 
       // ---------------------------------
@@ -711,8 +716,9 @@ export class Race {
 
     this.chaseCamera.reach = specials.physics(watched?.id ?? local.id)?.giant ? 1.6 : specials.physics(watched?.id ?? local.id)?.camera ?? 1;         // (Nacho's Gigante Mode: back far enough to see all of him)
     this.chaseCamera.update(delta, watched ? false : Boolean(local.launchFlight), !watched && canMove && this.input.lookBack);
-    this.quake.shake(this.stage.camera);
+    if (settings.state.cameraShake && !settings.state.reducedMotion) this.quake.shake(this.stage.camera);
     this.stage.render();
+    this.perf.frame(delta, settings.state.showPerf, () => [`dogs       ${remotes.size + 1}`, `net send   ${(1 / NETWORK_INTERVAL).toFixed(0)} Hz`]);
   };
 
   // ---------------------------------
@@ -749,6 +755,7 @@ export class Race {
     for (const remote of this.remotes.values()) remote.skid.dispose();
     this.input.dispose();
     this.#timer.disconnect();
+    this.perf.dispose();
     this.stage.dispose();
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { settings } from '../settings.js';
 
 // The 3D view of a race: the scene, its camera, lights and the renderer drawing into the page
 export class RaceScene {
@@ -10,8 +11,15 @@ export class RaceScene {
 
     this.camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight, 0.1, 1000);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    // (picture quality, src/settings.js: smooth edges are decided here; how many pixels are drawn follows the setting as it changes)
+    this.renderer = new THREE.WebGLRenderer({ antialias: settings.quality.smooth, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(settings.pixelRatio());
     this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.stopSettings = settings.subscribe(() => {
+      if (this.renderer.getPixelRatio() === settings.pixelRatio()) return;
+      this.renderer.setPixelRatio(settings.pixelRatio());
+      this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+    });
     container.appendChild(this.renderer.domElement);
 
     // Keep the view the size of its box: going fullscreen, resizing the window, or a share of a split screen
@@ -55,7 +63,7 @@ export class RaceScene {
   fit() {
     const width = this.container.clientWidth, height = this.container.clientHeight;
     if (!width || !height) return;
-    const size = this.renderer.getSize(new THREE.Vector2());
+    const size = this.renderer.getSize(this.sizeNow ??= new THREE.Vector2());
     if (size.x === width && size.y === height) return;
     this.renderer.setSize(width, height);
     this.camera.aspect = width / height;
@@ -68,6 +76,7 @@ export class RaceScene {
 
   dispose() {
     this.resizeObserver.disconnect();
+    this.stopSettings?.();
     const canvas = this.renderer.domElement;
     if (canvas.parentNode === this.container) this.container.removeChild(canvas);
     this.renderer.dispose();
