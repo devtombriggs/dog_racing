@@ -23,7 +23,7 @@ import { createRavens } from '../abilities/newDogs.js';
 import { createMinimap } from '../minimap.js';
 import { formatTime } from '../utils/format.js';
 import { startVerdict } from '../../shared/kartFeel.js';
-import { sfx } from '../audio/sfx.js';
+import { sfx, MAP_SOUND } from '../audio/sfx.js';
 import { RaceScene } from './RaceScene.js';
 import { TrackWorld } from './TrackWorld.js';
 import { ChaseCamera, confineToWalls } from './ChaseCamera.js';
@@ -506,7 +506,7 @@ export class Race {
 
       specialStarted: (data) => {
         specials.start(data.playerId, data);
-        if (mine(data.playerId)) local.specialStarted(specials.physics(data.playerId));
+        if (mine(data.playerId)) { local.specialStarted(specials.physics(data.playerId)); if (!this.session.guest) sfx.play('special'); }
         // Revenant's Death Grip: the dogs he can see are held in the air (and can barely move) until his laser lands
         if (data.kind === 'grip') {
           specials.grip(data.playerId, data.victims ?? [], (data.liftMs ?? 0) / 1000);
@@ -674,6 +674,11 @@ export class Race {
       const fov = settings.state.reducedMotion ? 75 : local.fov + 4 * Math.max(0, Math.min(1, (local.currentSpeed - local.runSpeed) / Math.max(0.1, local.sprintSpeed - local.runSpeed)));
       this.chaseCamera.easeFov(zoom === 1 ? fov : 2 * Math.atan(Math.tan(fov * Math.PI / 360) / zoom) * 180 / Math.PI, delta);
       local.update(delta);
+      // (the air, its paws and the birds: one player's at a screen, the first's)
+      if (!this.session.guest) {
+        const sound = MAP_SOUND[this.mapId], footing = local.footing;
+        sfx.surroundings(delta, { pace: Math.max(0, local.currentSpeed) / local.sprintSpeed, footing: footing === 'road' ? sound?.footing ?? 'road' : footing, outdoors: Boolean(sound?.outdoors) });
+      }
       this.perf.lap('dog');
 
       // ---------------------------------
@@ -777,6 +782,7 @@ export class Race {
     this.local.skid.dispose();
     this.local.wind.dispose();
     sfx.wind(0);
+    sfx.quiet();
     for (const remote of this.remotes.values()) remote.skid.dispose();
     this.input.dispose();
     this.#timer.disconnect();

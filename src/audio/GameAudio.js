@@ -54,8 +54,9 @@ const clamp01 = value => Math.min(1, Math.max(0, Number.isFinite(value) ? value 
 function volumeBefore() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(VOLUME_KEY) ?? '{}');
-    return { music: clamp01(saved.music ?? 1), effects: clamp01(saved.effects ?? 1) };
-  } catch { return { music: 1, effects: 1 }; }
+    // (2026-12-08: `master` is over everything; `ambience` is the wind, the birds and the paws on the ground: audio/sfx.js)
+    return { master: clamp01(saved.master ?? 1), music: clamp01(saved.music ?? 1), effects: clamp01(saved.effects ?? 1), ambience: clamp01(saved.ambience ?? 1) };
+  } catch { return { master: 1, music: 1, effects: 1, ambience: 1 }; }
 }
 
 export class GameAudio {
@@ -113,8 +114,8 @@ export class GameAudio {
 
   #applyVolumes() {
     try {
-      if (this.#race.music) this.#race.music.volume = this.#musicVolume * this.#volume.music * (this.#voices ? MUSIC_UNDER_VOICES : 1);
-      for (const audio of [...Object.values(this.#selection), this.#race.countdown]) if (audio) audio.volume = this.#volume.effects;
+      if (this.#race.music) this.#race.music.volume = this.#musicVolume * this.#volume.music * this.#volume.master * (this.#voices ? MUSIC_UNDER_VOICES : 1);
+      for (const audio of [...Object.values(this.#selection), this.#race.countdown]) if (audio) audio.volume = this.#volume.effects * this.#volume.master;
     } catch { /* no audio support */ }
   }
 
@@ -125,7 +126,7 @@ export class GameAudio {
       this.#selection[dogId] ??= new Audio(src);
       const audio = this.#selection[dogId];
       audio.muted = this.#muted;
-      audio.volume = this.#volume.effects;
+      audio.volume = this.#volume.effects * this.#volume.master;
       audio.currentTime = 0;
       audio.play().catch(() => { /* autoplay blocked or file missing: stay silent */ });
     } catch { /* no audio support */ }

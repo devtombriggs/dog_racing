@@ -204,7 +204,7 @@ export class LocalDog extends DogAvatar {
     // (already in the air, off a kicker or out over a drop: an air trick, shared/kartFeel.js TRICK)
     if (this.isJumping && this.trickAir && !this.trick && session.raceGo && !session.raceFinished && performance.now() >= this.stunUntil && !specials.physics(this.id)) {
       this.trick = { startedAt: performance.now() };
-      sfx.play('item');
+      sfx.play('trick');
       return;
     }
     if (
@@ -226,6 +226,7 @@ export class LocalDog extends DogAvatar {
     const steepHop = world.steepRun && this.slope < STEEP_JUMP.below;
     this.verticalVelocity = steepHop ? STEEP_JUMP.force : JUMP.force;
     this.jumpGravity = steepHop ? STEEP_JUMP.gravity : JUMP.gravity;
+    sfx.play('jump');
     // (in a special that plays its own clips, the dog goes up as it is: Casper upright with the ball, Poppy on her wave)
     if (specials.animating(this.id)) return;
     this.play('Jump');
@@ -699,6 +700,13 @@ export class LocalDog extends DogAvatar {
   }
 
   // Standing in water of any depth: a pool, the sea, a river, or water beside the road (no jumping from it)
+  // What its paws are on, for the sound of them (audio/sfx.js): 'water', 'grass' (off the road), 'road' (whatever the
+  // map's road is), or null in the air
+  get footing() {
+    if (this.isJumping || this.launchFlight || this.tunnelRide || this.fall) return null;
+    return this.#inWater ? 'water' : this.offTrack ? 'grass' : 'road';
+  }
+
   get #inWater() {
     const { world } = this.race, { position } = this;
     if (world.poolAt(position)?.inWater) return true;
@@ -1150,6 +1158,7 @@ export class LocalDog extends DogAvatar {
         if (!this.jumpedFromOffTrack) this.trickAir = true;        // (out over a drop: long enough in the air for a trick)
       } else if (this.jumpHeight <= 0) {
         this.race.chaseCamera?.land(-this.verticalVelocity);
+        if (this.verticalVelocity < -5) sfx.play('land');
         this.jumpHeight = 0;
         this.verticalVelocity = 0;
         this.isJumping = false;

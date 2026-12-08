@@ -4,8 +4,10 @@ import { gameAudio } from '../audio/GameAudio.js';
 // The music and effects volume (src/audio/GameAudio.js), in the home screen's Settings and the race menu.
 // A controller moves a highlighted slider with left and right (ui/menuPad.js).
 const SLIDERS = [
+  { kind: 'master', label: 'Volume', hint: 'Everything' },
   { kind: 'music', label: 'Music' },
-  { kind: 'effects', label: 'Sound effects', hint: 'Countdown and the dogs' },
+  { kind: 'effects', label: 'Sound effects', hint: 'Countdown, boosts, knocks and the dogs' },
+  { kind: 'ambience', label: 'Surroundings', hint: 'Wind, birds and paws on the ground' },
 ];
 
 export function VolumeSliders({ className = 'zr-volume' }) {

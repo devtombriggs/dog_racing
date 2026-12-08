@@ -441,7 +441,10 @@ export class GameSession {
           this.set({ racePhase: 'FINAL LAP!' });
           setTimeout(() => { if (this.state.racePhase === 'FINAL LAP!') this.set({ racePhase: '' }); }, FINAL_LAP.bannerMs);
         }
-        if (data.finished && !this.state.finishTime && !this.guest) sfx.play('finish');
+        if (data.finished && !this.state.finishTime && !this.guest) {
+          const first = !data.out && (this.state.standings ?? []).filter(entry => entry.finished && entry.playerId !== this.state.socketId).length === 0;
+          sfx.play(data.out ? 'knockedOut' : first ? 'win' : 'finish');
+        }
         this.set({ lap: data.lap, checkpoint: data.checkpoint });
         if (data.totalCheckpoints !== undefined) this.set({ totalCheckpoints: data.totalCheckpoints });
 
@@ -454,7 +457,7 @@ export class GameSession {
 
       // Last Dog Standing: when the next dog goes, and who just went
       knockoutNext: ({ inMs, left }) => { if (inRace() && !this.state.finishTime) this.set({ knockout: { at: performance.now() + inMs, left } }); },
-      playerKnockedOut: ({ playerId, name }) => { if (playerId !== this.state.socketId) this.#say(`${name} is out!`); if (!this.guest) sfx.play(playerId === this.state.socketId ? 'hit' : 'placeUp'); },
+      playerKnockedOut: ({ playerId, name }) => { if (playerId !== this.state.socketId) this.#say(`${name} is out!`); if (!this.guest && playerId !== this.state.socketId) sfx.play('placeUp'); },
 
       raceStandings: (data) => {
         if (!Array.isArray(data?.standings)) return;
