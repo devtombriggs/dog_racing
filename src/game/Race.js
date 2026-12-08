@@ -441,6 +441,7 @@ export class Race {
         if (item === 'special' && session.state.room?.players.find(p => p.id === by)?.dog === 'enzo') this.squashed.set(playerId, performance.now() + stunMs);
         if (!mine(playerId)) { goldenBones.stopBoost(playerId); return; }
         local.hit(stunMs);
+        if (!settings.state.reducedMotion) this.hud.flash();
       },
 
       // Red frisbee: the server flies it; we draw it, and warn the dog it is chasing
@@ -741,6 +742,8 @@ export class Race {
     remotes.forEach(remote => tickCosmetics(remote, delta, remote.speed));
 
     this.chaseCamera.reach = specials.physics(watched?.id ?? local.id)?.giant ? 1.6 : specials.physics(watched?.id ?? local.id)?.camera ?? 1;         // (Nacho's Gigante Mode: back far enough to see all of him)
+    // (streaks of speed at the edges of the picture, in a boost)
+    this.hud.setRush(watched || settings.state.reducedMotion ? 0 : (local.currentSpeed / local.sprintSpeed - 1.04) / 0.45);
     // (what the dog is doing, for the camera to answer: its pace, and how hard it is turning)
     this.chaseCamera.pace = watched ? Math.min(1, (watched.speed ?? 0) / local.sprintSpeed) : Math.max(0, local.currentSpeed) / local.sprintSpeed;
     this.chaseCamera.turning = watched ? 0 : Math.max(-1, Math.min(1, local.yawRate / 1.6));

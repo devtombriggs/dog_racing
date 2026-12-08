@@ -399,3 +399,22 @@ html.touch .pause-menu__panel button { margin: 4px !important; padding: 12px 10p
 .race-results__trial ol { list-style: none; margin: 0; padding: 6px 10px; border-radius: 12px; background: rgba(8, 20, 60, 0.45); }
 .race-results__trial li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; font-variant-numeric: tabular-nums; }
 .race-results__trial-me { color: var(--zr-yellow); font-weight: 700; }
+
+/* Over the race's picture (game/RaceHud.js setRush, flash): streaks of speed round the edges in a boost, and a flash of
+   red round them when the dog is knocked over.  Nothing in the middle, where the road is. */
+.race-fx { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.race-fx i {
+  position: absolute; left: 50%; top: 52%; width: 160vmax; height: 160vmax; transform: translate(-50%, -50%);
+  opacity: calc(var(--rush, 0) * 0.5); transition: opacity 0.18s linear;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0) 0deg 2.2deg, rgba(255, 255, 255, 0.85) 2.5deg 2.9deg, rgba(255, 255, 255, 0) 3.2deg 7deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 26%, #000 46%); mask-image: radial-gradient(circle, transparent 0 26%, #000 46%);
+  animation: race-fx-spin 0.5s steps(6) infinite paused; visibility: hidden;
+}
+.race-fx--rush i { animation-play-state: running; visibility: visible; }
+@keyframes race-fx-spin { to { transform: translate(-50%, -50%) rotate(7deg); } }
+.race-fx--hit { animation: race-fx-hit 0.45s ease-out; }
+@keyframes race-fx-hit {
+  0% { box-shadow: inset 0 0 22vmin 4vmin rgba(255, 40, 40, 0.6); }
+  100% { box-shadow: inset 0 0 22vmin 4vmin rgba(255, 40, 40, 0); }
+}
+html.reduced-motion .race-fx { display: none; }

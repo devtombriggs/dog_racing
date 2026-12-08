@@ -19,6 +19,7 @@ export function RaceScreen({ session, state, split = null }) {
   const minimapRef = useRef(null);
   const speedRef = useRef(null);
   const incomingRef = useRef(null);
+  const fxRef = useRef(null);
   const rescueRef = useRef(null);
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export function RaceScreen({ session, state, split = null }) {
       hud: new RaceHud({
         speed: speedRef.current,
         incoming: incomingRef.current,
+        fx: fxRef.current,
         rescue: rescueRef.current
       })
     });
@@ -57,6 +59,9 @@ export function RaceScreen({ session, state, split = null }) {
           inset: 0
         }}
       />
+
+      {/* Over the picture: streaks of speed in a boost, and a flash when the dog is knocked over (game/RaceHud.js) */}
+      <div ref={fxRef} className="race-fx" aria-hidden="true"><i /></div>
 
       {/* Course map, bottom left: where every dog is on the lap */}
       <canvas

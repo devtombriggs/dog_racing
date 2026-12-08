@@ -4,7 +4,8 @@
 // (there is no race time on screen now: `timer` is null, and setTimer does nothing).  The elements belong to the
 // race screen (ui/RaceScreen.jsx).
 export class RaceHud {
-  constructor({ speed, timer, rescue, incoming }) {
+  constructor({ speed, timer, rescue, incoming, fx = null }) {
+    this.fx = fx; this.rush = 0;
     this.speed = speed;
     this.timer = timer;
     this.rescue = rescue;
@@ -21,6 +22,23 @@ export class RaceHud {
   }
 
   setSurface() {}
+
+  /** How far past its own top speed the dog is going, 0 to 1: streaks of speed at the edges of the picture */
+  setRush(amount) {
+    const rush = Math.round(Math.max(0, Math.min(1, amount)) * 20) / 20;
+    if (!this.fx || rush === this.rush) return;
+    this.rush = rush;
+    this.fx.style.setProperty('--rush', String(rush));
+    this.fx.classList.toggle('race-fx--rush', rush > 0);        // (nothing is drawn, or turned, while there is none)
+  }
+
+  /** Knocked over: the edges of the picture flash */
+  flash() {
+    if (!this.fx) return;
+    this.fx.classList.remove('race-fx--hit');
+    void this.fx.offsetWidth;             // (so that a second knock straight after the first flashes again)
+    this.fx.classList.add('race-fx--hit');
+  }
 
   // warning: null, or { icon, angle, label }.  angle: where it is coming from, in radians clockwise from straight
   // ahead on the screen (Math.PI: from right behind)
