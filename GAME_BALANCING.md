@@ -124,3 +124,16 @@ Nothing in `shared/dogStats.js` was changed in this pass.
 ## How to re-run
 
 `npm run simulate -- --out report.md` (about 12 seconds for everything). Add `--level expert` or `--seeds 5`.
+
+## Modes added on 2026-12-08 (all first guesses, none played by people)
+
+| Mode | Numbers | Where |
+|---|---|---|
+| Bone Hunt | 150 s; a knock drops 2, hitter takes 1; bones back after 3.5 s (6 s in a race) | `shared/raceRules.js` `BONE_HUNT` |
+| Dogfight | 5 lives; 180 s; boxes roll as for the middle of the pack | `shared/raceRules.js` `DOGFIGHT` |
+| Time Trial | every box a Golden Bone; fastest believable 34 m/s | `shared/timeTrial.js` |
+| Computer dogs' tricks | 10 / 35 / 70 / 95 percent of kicker ramps, Easy to Expert | `shared/botLevels.js` `tricks` |
+
+Seen in one Dogfight with three lives: two computer dogs were out inside a minute, so lives went up to five.
+Questions: is five right with six dogs? Should a hazard (a tractor, a sheep) cost a life, as it does now?
+

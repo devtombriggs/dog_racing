@@ -69,3 +69,19 @@ checkpoint is, what a drift is worth, what an achievement needs) is written once
   `src/ui/BotSettings.jsx`.
 - **A bot level:** `shared/botLevels.js` and `BOT_LEVEL_SHARE` in `shared/shop.js`.
 - **A dog, a map, a Shop item:** see the README.
+
+## Added on 2026-12-08, second pass
+
+- **Race modes are rules on a room** (`shared/raceRules.js`): `knockout`, `boneHunt`, `dogfight`, one at a time, plus
+  `mirror`. The server copies them to `room.knockout / boneHunt / dogfight` when the race starts and runs each from a
+  timer; `raceStandings` orders by the mode's score. The browser only shows what it is sent.
+- **Time Trials** (`shared/timeTrial.js`): a single-player race with no computer dogs. The server times it, refuses a
+  time no dog could run, and writes `time_trials` with `PHYSICS_VERSION`. Put the version up whenever handling changes.
+- **Effects never add lights** (`src/abilities/glow.js`). A light appearing rebuilds every shader. Use `glowLamp`.
+- **Everything is built before the race**: `specials.js` `PREPARE`, then `RaceScene.warmUp()`.
+- **Drawing**: `src/game/herdChunks.js` (scenery in squares), `src/game/dogs/mergeParts.js` (a dog's plain parts as one
+  mesh; `keepParts` in `config/dogs.js` opts a dog out), `src/cosmetics/kit.js` `flatten`.
+- **Glow** is an `EffectComposer` in `RaceScene`, only when the quality preset and the setting both ask for it.
+- **Sound**: `src/audio/sfx.js` is all synthesised. `sfx.surroundings()` is called every frame by the race.
+- **Camera**: the race sets `chaseCamera.pace` and `.turning` each frame and calls `knock()` and `land()`.
+

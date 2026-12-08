@@ -429,6 +429,18 @@ quality Low to Ultra, camera distance, camera shake, reduced motion, readout siz
 message is checked by `server/guard.js` (`RATE_LIMITS=0` turns the rate limits off). See `DEVELOPMENT_PLAN.md`,
 `ARCHITECTURE.md`, `TESTING.md`, `PERFORMANCE.md`, `GAME_BALANCING.md` and `CHANGELOG.md`.
 
+## Bone Hunt, Dogfight, Time Trials, glow and the rest (2026-12-08, second pass)
+
+- **Bone Hunt** and **Dogfight** are switches beside Last Dog Standing where the computer dogs are chosen. One of the
+  three at a time. Bone Hunt: 150 seconds, most Golden Bones wins, a knock drops two. Dogfight: five lives, a knock
+  takes one, last dog in wins.
+- **Time Trials**: set the computer dogs to none. Signed in, the server keeps the time; Leaderboards has a Time Trials
+  tab. Esc has Restart Race.
+- **Settings**: Glow (High and Ultra only), camera height, camera follow, and two more volume sliders (Volume,
+  Surroundings).
+- **The freezes since the new dogs** are fixed; courses draw in about half the batches. See `PERFORMANCE.md`.
+- What was and was not tested is in `TESTING.md`; what is left is in `DEVELOPMENT_PLAN.md`.
+
 ## Bypass Dash
 
 `bypass_dash` (`shared/bypassData.js`, `src/tracks/bypass/BypassTrack.js`, tests in `tests/bypass.test.js`). It took Squelch Hollow's place in the Treat Cup on 2026-11-26. A 1.43 km lap of the roads round a town, three laps, no boost pads.

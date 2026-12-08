@@ -8,37 +8,68 @@ JavaScript heap where the browser reports it. It costs nothing when off.
 
 The drift debug readout (`?driftdebug` on the address; `DRIFT_DEBUG` in `LocalDog.js`) is separate and unchanged.
 
-## One measurement, and its limits
+`window.__zrPerf` (development builds) has the same numbers, the frames that took over 50 and 100 ms with the server
+event that came before each, and `audit()`, which lists what is in the scene by draw calls and triangles.
 
-Wendover Woods, start line, six dogs, Medium quality, 2026-12-08:
+## The sticking since the new dogs (fixed, `afd515a`)
 
-| Draw calls | Triangles | Geometries | Textures | Programs | Drawn pixels | JS heap |
-|---|---|---|---|---|---|---|
-| 605 to 656 | about 1,410,000 | 240 | 77 | 110 | 1080 x 1799 | 125 MB |
+Measured with five of the new dogs and every box giving a special: freezes of 455, 539 and 819 ms, each on a special
+starting, nearly all of it in the draw. Cause: the effects' lamps were `THREE.PointLight`s. When the number of lights in
+view changes, three.js rebuilds every lit shader in the scene. Other effects were also first built the moment they
+were first used.
 
-The frame rate in that run was 20 to 23, but it was a browser tab driven by automation on a desktop, in a tall
-window. **It is not a benchmark** and should not be quoted as the game's frame rate. No other course, device or browser
-was measured. The triangle and draw-call counts are properties of the scene and are reliable.
+Fix: lamps are additive sprites (`src/abilities/glow.js`); every dog's effect is built hidden as the race loads; the
+whole scene, hidden things included, is drawn once into one pixel before the countdown (`RaceScene.warmUp`).
+After: no frame over 50 ms from the game in a 35 second run of the same test. Not yet confirmed on Tom's PC.
 
-## What this pass changed
+## Draw load at the start line, six dogs (after `c0bd9ae`)
 
-- **Picture quality** (`src/settings.js`): Low draws 0.7 of the page's pixels each way with no anti-aliasing and half the
-  drift particles; Medium is one drawn pixel per page pixel; High and Ultra use up to 1.5 and 2 of the screen's own
-  pixels. Before this the renderer always drew one per page pixel, so Medium is what the game was.
-- The renderer asks for the high-performance GPU.
-- Changing quality in a race resizes the picture at once; anti-aliasing changes at the next race.
+| Course | Draw calls | Triangles |
+|---|---|---|
+| Wendover Woods | 245 (was 427) | 561k (was 1.28M) |
+| Frostpeak | 103 (was 286) | 546k |
+| Treat Road | 102 | 394k |
+| Modbury Heights | 169 | 704k |
+| Muddy Paws Farm | 242 | 421k |
+| Water Park | 180 | 339k |
+| Pet Mall | 274 | 384k |
+| Bypass Dash | 145 | 414k |
+| Mud Park | 200 | 414k |
+| Desert Dunes | 213 | 463k |
+| Speed Bowl | 196 | 414k |
+| Kombu's House | 288 | 409k |
+| Neon Nexus | 373 | 310k |
+| Yorkshire Dales | 267 | 644k |
+| Boneyard | 298 | 801k |
+| The Vets | 267 | 391k |
+| Monkey Jungle | 286 | 616k |
 
-Nothing else was optimised. No before-and-after frame rates exist.
+Counts are properties of the scene and are reliable. All 17 courses held 60 frames a second in the test tab, on one
+Linux desktop in Chrome. **That is not a benchmark.** No phone, laptop or other browser was measured.
 
-## Where to look next
+What did it: Treat Boxes as one instanced batch per part; static instanced scenery dealt into at most 4 x 4 squares so
+that squares out of view or past the fog are skipped (`src/game/herdChunks.js`); cosmetics merged by material; Golden
+Bones over 170 m away skipped; each dog's plain parts merged into one mesh (`src/game/dogs/mergeParts.js`).
 
-1. **Triangles.** 1.4 million at the start of Wendover Woods is high for a browser game aimed at phones. The trees are
-   the likely cost. Instancing them, or a lower-detail tree at distance, is the first thing to try.
-2. **Draw calls.** 600 and more. Merging static scenery by material would cut this.
-3. **Programs.** 110 shader programs suggests many near-identical materials.
-4. **Bundle.** The main script is 1.3 MB (406 kB gzipped). The race code could load after the menu.
-5. **A Low preset that does more**: shorter draw distance and fewer scenery objects, which needs each map builder to
-   read the setting.
+## Picture quality (`src/settings.js`)
+
+| | Pixels | Smooth edges | Shadows | Glow | Drift particles |
+|---|---|---|---|---|---|
+| Low | 0.7 each way | no | no | no | half |
+| Medium (default) | 1 per page pixel | yes | yes | no | all |
+| High | up to 1.5 | yes | yes | yes | all |
+| Ultra | up to 2 | yes | yes | yes | all |
+
+Glow is a second pass over the whole picture (bloom, half-float buffer, 4x MSAA). The test tab stayed at 60 frames a
+second with it on Neon Nexus, Frostpeak and Wendover Woods; its cost on a weaker graphics card was not measured, which is
+why it is not on at Medium.
+
+## Still heavy
+
+- Treat Road's clouds: 197k triangles. Boneyard's bone heaps: 211k.
+- Neon Nexus accelerator rings: 58 draw calls.
+- Golden Bones: about 6 draw calls each when near.
+- Main script 1.36 MB (418 kB gzipped).
 
 ## To do before quoting numbers
 
