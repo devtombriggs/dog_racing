@@ -76,6 +76,7 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
   const clockNow = useClock(over || raceEndsAt !== null);
   const [watching, setWatching] = useState(false);
   const running = standings.filter(entry => !entry.finished && entry.playerId !== socketId);
+  const timeTrial = session?.state?.timeTrial ?? null;
   const mine = standings.find(entry => entry.playerId === socketId), boneHunt = Boolean(session?.state?.room?.rules?.boneHunt), knockout = Boolean(session?.state?.room?.rules?.knockout) || boneHunt;
   const canWatch = buttons && finishTime !== null && !over && running.length > 0;
   const watchingNow = watching && canWatch;
@@ -127,6 +128,15 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
           {/* a time trial (game/ghost.js): against this player's own best run on the map */}
           {finishTime !== null && ghost?.beaten && <p><b>New best time!</b> That run is your ghost now.</p>}
           {finishTime !== null && !ghost?.beaten && ghost?.best != null && <p>Your ghost’s time: {formatTime(ghost.best)}</p>}
+          {/* (and what the server kept, for a signed-in player: shared/timeTrial.js) */}
+          {finishTime !== null && timeTrial && (
+            <div className="race-results__trial">
+              <p>{timeTrial.record ? <b>{timeTrial.best == null ? 'First time on the Time Trial board!' : `Personal best! ${(timeTrial.best - timeTrial.seconds).toFixed(2)} s quicker`}</b> : `Your best: ${formatTime(timeTrial.best)}`}</p>
+              {timeTrial.board?.length > 0 && (
+                <ol>{timeTrial.board.map((row, index) => <li key={row.userId} className={row.userId === timeTrial.userId ? 'race-results__trial-me' : ''}><span>{index + 1}. {row.username}</span><span>{formatTime(row.seconds)}</span></li>)}</ol>
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -166,7 +176,8 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
         <div className="race-results__buttons">
           {canWatch && <button className="zr-btn zr-btn--yellow" onClick={() => { setWatching(true); session.spectate(1); }}>Watch the Race</button>}
           {/* (no Main Menu here: Tom, 2026-11-27.  The lobby has Leave Game, and the Esc menu still quits) */}
-          {!midGrandPrix && <button className={`zr-btn${over ? ' zr-btn--yellow' : ' zr-btn--quiet'}`} onClick={session.backToLobby}>Back to Lobby</button>}
+          {session.canRaceAgain && <button className="zr-btn zr-btn--yellow" onClick={session.raceAgain}>Race Again</button>}
+          {!midGrandPrix && <button className={`zr-btn${over && !session.canRaceAgain ? ' zr-btn--yellow' : ' zr-btn--quiet'}`} onClick={session.backToLobby}>{session.singlePlayer ? 'Change Dog or Course' : 'Back to Lobby'}</button>}
         </div>
       )}
     </div>

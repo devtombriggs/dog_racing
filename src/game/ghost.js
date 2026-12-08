@@ -1,4 +1,5 @@
 import { RemoteDog } from './dogs/RemoteDog.js';
+import { PHYSICS_VERSION } from '../../shared/timeTrial.js';
 
 // Time trial ghosts (Tom, 2026-12-02: "do the rest of the list").  Race alone, with no computer dogs,
 // and the run is recorded; the best run on each map is kept on this computer, and next time it runs beside you as a
@@ -11,8 +12,10 @@ import { RemoteDog } from './dogs/RemoteDog.js';
 const KEY = mapId => `zoomies.ghost.${mapId}`, EVERY = 0.12;      // seconds between the places it remembers
 const round = v => Math.round(v * 100) / 100;
 
+// (a run kept before the versions were written down is version 1; a run under another version of the handling is not
+// raced against, and is left where it is until a better run under this one replaces it: shared/timeTrial.js)
 export function bestGhost(mapId) {
-  try { const run = JSON.parse(localStorage.getItem(KEY(mapId)) ?? 'null'); return run?.samples?.length > 4 ? run : null; } catch { return null; }
+  try { const run = JSON.parse(localStorage.getItem(KEY(mapId)) ?? 'null'); return run?.samples?.length > 4 && (run.version ?? 1) === PHYSICS_VERSION ? run : null; } catch { return null; }
 }
 
 export function createGhost({ race }) {
@@ -60,7 +63,7 @@ export function createGhost({ race }) {
       if (saved || !(seconds > 0)) return false;
       saved = true;
       if (best && best.seconds <= seconds) return false;
-      try { localStorage.setItem(KEY(mapId), JSON.stringify({ seconds, dog: local.dogId, samples })); } catch { return false; }       // (storage full or blocked: no ghost)
+      try { localStorage.setItem(KEY(mapId), JSON.stringify({ version: PHYSICS_VERSION, seconds, dog: local.dogId, samples })); } catch { return false; }       // (storage full or blocked: no ghost)
       return true;
     },
     dispose() { if (dog) { stage.scene.remove(dog.group); dog.skid.dispose(); dog = null; } },

@@ -12,6 +12,8 @@ import { useAccount } from './useAccount.js';
 const MODES = [
   { id: 'multiplayer', label: 'Multiplayer', note: 'Races against other people' },
   { id: 'singlePlayer', label: 'Single Player', note: 'Races against the computer dogs only' },
+  // (shared/timeTrial.js: alone on the course, no computer dogs; the server times every run)
+  { id: 'timeTrials', label: 'Time Trials', note: 'Alone against the clock: no computer dogs' },
 ];
 
 const BOARDS = [
@@ -75,10 +77,30 @@ export function LeaderboardsScreen({ session }) {
   }, []);
 
   const board = BOARDS.find(each => each.id === tab);
-  const boards = all?.[mode] ? { ...all[mode], winRateMinRaces: all.winRateMinRaces } : null;
+  const boards = all?.[mode] && mode !== 'timeTrials' ? { ...all[mode], winRateMinRaces: all.winRateMinRaces } : null;
   const me = user?.id;
   let body;
-  if (problem) body = <p className="zr-lb__empty">Could not load the leaderboards: {problem}</p>;
+  const trials = mode === 'timeTrials';
+  if (trials && all && !problem) {
+    const mineHere = stats?.timeTrials?.[mapId];
+    body = (
+      <>
+        <div className="zr-lb__maps" role="tablist" aria-label="Map">
+          {MAP_IDS.map(id => (
+            <button key={id} role="tab" aria-selected={id === mapId} className="zr-lb__map" onClick={() => setMapId(id)} title={MAPS[id].name}>
+              <img src={`/maps/icons/${id}.webp`} alt="" draggable="false" />
+              <span>{MAPS[id].name}</span>
+            </button>
+          ))}
+        </div>
+        <h3 className="zr-lb__heading">{MAPS[mapId].name}{user && mineHere ? <small>Your best: {raceClock(mineHere.seconds)} with {DOGS[mineHere.dog]?.displayName ?? mineHere.dog} · {mineHere.runs} {mineHere.runs === 1 ? 'run' : 'runs'}</small> : null}</h3>
+        <Rows rows={all.timeTrials?.[mapId]} me={me} value={row => raceClock(row.seconds)} empty={`No time trials on ${MAPS[mapId].name} yet. Race it with no computer dogs to set the first!`} />
+        {user && mineHere && Object.keys(mineHere.byDog).length > 1 && (
+          <p className="zr-lb__note">Your best with each dog: {Object.entries(mineHere.byDog).sort((a, b) => a[1] - b[1]).map(([dog, seconds]) => `${DOGS[dog]?.displayName ?? dog} ${raceClock(seconds)}`).join(' · ')}</p>
+        )}
+      </>
+    );
+  } else if (problem) body = <p className="zr-lb__empty">Could not load the leaderboards: {problem}</p>;
   else if (!boards) body = <p className="zr-lb__empty">Loading…</p>;
   else if (board.perMap) {
     const rows = boards[board.perMap][mapId];
@@ -124,11 +146,11 @@ export function LeaderboardsScreen({ session }) {
               data-pad-first={each.id === 'multiplayer' ? '' : undefined} onClick={() => setMode(each.id)}>{each.label}</button>
           ))}
         </div>
-        <div className="zr-lb__tabs" role="tablist" aria-label="Leaderboard">
+        {mode !== 'timeTrials' && <div className="zr-lb__tabs" role="tablist" aria-label="Leaderboard">
           {BOARDS.map(each => (
             <button key={each.id} role="tab" aria-selected={each.id === tab} className="zr-lb__tab" onClick={() => setTab(each.id)}>{each.label}</button>
           ))}
-        </div>
+        </div>}
         <div className="zr-lb__body">{body}</div>
         <button className="zr-btn zr-btn--quiet" data-pad-back="" onClick={session.backToMenu}>← Back</button>
       </div>

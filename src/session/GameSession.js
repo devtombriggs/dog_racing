@@ -37,6 +37,8 @@ const NO_RACE = {
   raceCoins: 0,
   // a time trial (game/ghost.js): the best time on this map before this run (null: none yet), and whether this run beat it
   ghostBest: null, ghostBeaten: false,
+  // the server's word on a finished time trial: { mapId, seconds, best, record, board } (null: none, or not signed in)
+  timeTrial: null,
   // home, and watching another dog run: its player id (null: this player's own dog)
   spectating: null
 };
@@ -457,6 +459,7 @@ export class GameSession {
         }
       },
 
+      timeTrialResult: (data) => { if (inRace()) this.set({ timeTrial: data }); },
       // Bone Hunt: the clock, and a bone gained or dropped
       boneHuntClock: ({ msLeft }) => { if (inRace()) this.set({ boneHunt: { endsAt: performance.now() + msLeft } }); },
       boneScore: ({ playerId, change }) => { if (playerId === this.state.socketId && change < 0 && !this.guest) this.#say(`Dropped ${-change} bone${change === -1 ? '' : 's'}!`); },
@@ -1013,6 +1016,20 @@ export class GameSession {
     });
   };
   returnToLobby = this.backToLobby;
+
+  // Single player, not a Grand Prix: the same race again from the start, at once (the Esc menu's Restart, and Race Again
+  // on the results)
+  get canRaceAgain() { return Boolean(this.singlePlayer && !this.guest && !this.state.room?.grandPrix && !(this.state.local?.guests?.length > 0)); }
+  raceAgain = () => {
+    const mapId = this.state.room?.mapId;
+    if (!this.canRaceAgain || !mapId) return;
+    this.socket?.emit('toLobby', (response) => {
+      if (!response?.success) return;
+      this.#resetRaceClock();
+      this.set({ ...NO_RACE, error: '', screen: 'selection' });
+      this.startSoloRace(mapId);
+    });
+  };
 
   // ...and back into the race that is still going, from the lobby: the dog is this player's again
   rejoinRace = () => {

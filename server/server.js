@@ -22,6 +22,7 @@ import { createServer } from 'node:http';
 import { openDb, AccountError } from './db.js';
 import { createAccounts, sessionTokenOf } from './accounts.js';
 import { DEFAULT_RULES, KNOCKOUT, BONE_HUNT, changeRules } from '../shared/raceRules.js';
+import { PHYSICS_VERSION, TIME_TRIAL_ITEM, isTimeTrial, leastSeconds } from '../shared/timeTrial.js';
 import { TRACK_COINS, coinSpots } from '../shared/trackCoins.js';
 import { raceGains, grandPrixGains } from '../shared/progress.js';
 import { coinsForRace, coinsForGrandPrix, dogUnlocked, cosmeticsFor, fitsDog, LOCKED_DOGS, SHOP_ITEM, SHOP_ITEMS } from '../shared/shop.js';
@@ -399,7 +400,8 @@ function grantItem(room, player) {
   const special = specialFor(player.dog) && place >= (specialFor(player.dog).minPlace ?? 1)
     && (ALWAYS_SPECIAL || Math.random() < specialChance(place, standings.length, player.comeback ?? 0, specialFor(player.dog)));
   if (special) player.comeback = 0;
-  player.item = FORCE_ITEM ?? (special ? SPECIAL_ITEM : rollItem(place, standings.length, Math.random, { noFirework: !fireworkAllowed(room) }));
+  // (a time trial: every box the same boost, nothing to throw: shared/timeTrial.js)
+  player.item = FORCE_ITEM ?? (room.timeTrial ? TIME_TRIAL_ITEM : special ? SPECIAL_ITEM : rollItem(place, standings.length, Math.random, { noFirework: !fireworkAllowed(room) }));
   if (player.item === 'firework' && !FORCE_ITEM) room.fireworksGiven = (room.fireworksGiven ?? 0) + 1, room.fireworkGivenAt = Date.now();
   // (Merlin: whose special it is this time; everyone is told, so that what he holds shows that dog's picture)
   player.specialAs = player.item === SPECIAL_ITEM ? borrowedSpecial(player.dog, Math.random, [...room.players.values()].map(each => each.dog)) : null;
@@ -1397,6 +1399,16 @@ function recordRace(room) {
     picked: Math.min(TRACK_COINS.payMost, player.coinsWon ?? 0),          // coins it picked up off the road
   }));
   if (!results.length) return;
+  // A time trial: the server's own clock timed it, and a time no dog could run is not kept (shared/timeTrial.js)
+  if (room.timeTrial) {
+    const [run] = results, player = [...room.players.values()].find(each => each.userId === run.userId);
+    if (run.finished && run.raceSeconds >= leastSeconds(MAPS[room.mapId].checkpoints, lapsFor(room.mapId))) {
+      try {
+        const was = db.recordTimeTrial({ userId: run.userId, mapId: room.mapId, dog: run.dog, seconds: run.raceSeconds, bestLap: run.bestLap, mirror: Boolean(room.rules?.mirror), physics: PHYSICS_VERSION });
+        io.to(player.id).emit('timeTrialResult', { userId: run.userId, mapId: room.mapId, seconds: run.raceSeconds, best: was.best, record: was.record, board: (db.timeTrialBoards(PHYSICS_VERSION)[room.mapId] ?? []).slice(0, 5) });
+      } catch (error) { console.error('Could not record the time trial:', error); }
+    } else if (run.finished) console.warn(`Time trial not kept (too fast to be real): ${room.mapId} ${run.raceSeconds}s user ${run.userId}`);
+  }
   try { db.recordRace(results.map(({ picked, ...result }) => { void picked; return result; })); } catch (error) { console.error('Could not record the race:', error); }
   // ...and the coins it pays each of them (shared/shop.js): by place, less against easier computer dogs
   payCoins(room, results.map(result => ({ userId: result.userId, why: 'race', place: result.place,
@@ -1993,6 +2005,7 @@ function beginCountdown(room) {
       for (const player of room.players.values()) { player.comeback = 0; player.coinsHeld = 0; player.coinsWon = 0; player.tally = newTally(); player.out = false; player.outAt = 0; }
       room.knockout = knockoutOn(room);
       if (room.knockout) scheduleKnockout(room, KNOCKOUT.firstMs);
+      room.timeTrial = isTimeTrial(room);
       room.boneHunt = Boolean(room.rules?.boneHunt) && !room.grandPrix && !room.knockout;
       for (const player of room.players.values()) player.bones = 0;
       if (room.boneHunt) startBoneHunt(room);

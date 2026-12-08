@@ -392,3 +392,10 @@ html.touch .pause-menu__panel button { margin: 4px !important; padding: 12px 10p
 .typing-bar__box::placeholder { color: #8d9bc0; font-weight: 400; }
 .typing-bar .zr-btn { flex: none; font-size: 15px; white-space: nowrap; }
 .typing-bar .zr-btn[hidden] { display: none; }
+
+/* A time trial's result: the personal best and the top of the board (ui/race/ResultsPanel.jsx) */
+.race-results__trial { margin: 4px auto 8px; max-width: 320px; }
+.race-results__trial p { margin: 0 0 6px; }
+.race-results__trial ol { list-style: none; margin: 0; padding: 6px 10px; border-radius: 12px; background: rgba(8, 20, 60, 0.45); }
+.race-results__trial li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.race-results__trial-me { color: var(--zr-yellow); font-weight: 700; }

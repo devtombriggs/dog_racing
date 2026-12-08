@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import { env } from 'node:process';
-import { lapsFor, MAPS, PROCEDURAL_TRACKS } from '../shared/maps.js';
+import { lapsFor, MAPS, MAP_IDS, PROCEDURAL_TRACKS } from '../shared/maps.js';
+import { PHYSICS_VERSION, isTimeTrial, leastSeconds } from '../shared/timeTrial.js';
 import { TREAT_ROAD } from '../shared/treatRoadData.js';
 import { FROSTPEAK_CANNON } from '../shared/frostpeakCannon.js';
 import { MODBURY_HEIGHTS as COAST } from '../shared/modburyData.js';
@@ -3184,4 +3185,23 @@ test('Bone Hunt: Golden Bones are the score, a knock drops two and the hitter ta
   assert.equal(events('raceEnded').length, 1);
   const final = latest(room.code, 'raceStandings').standings;
   assert.ok(final.every(entry => entry.finished) && final.every(entry => entry.bones === 1));
+});
+
+test('a time trial: boxes give only the Golden Bone, the server keeps the time with its handling version, and an impossible time is not kept', () => {
+  assert.equal(isTimeTrial({ singlePlayer: true, players: [{ bot: false }], rules: {} }), true);
+  assert.equal(isTimeTrial({ singlePlayer: true, players: [{ bot: false }, { bot: true }], rules: {} }), false);
+  assert.equal(isTimeTrial({ singlePlayer: true, players: [{ bot: false }], rules: { boneHunt: true } }), false);
+  assert.equal(isTimeTrial({ singlePlayer: false, players: [{ bot: false }], rules: {} }), false);
+  // no course can be run in a few seconds
+  for (const id of MAP_IDS) assert.ok(leastSeconds(MAPS[id].checkpoints, lapsFor(id)) > 8, id);
+  const { db } = forTests, id = db.createPasswordUser({ email: 'trial@example.com', username: 'Trialist', password: 'a-long-password' }).id;
+  assert.deepEqual(db.recordTimeTrial({ userId: id, mapId: 'wendover', dog: 'gsp', seconds: 100, bestLap: 30, physics: PHYSICS_VERSION }), { best: null, record: true });
+  assert.deepEqual(db.recordTimeTrial({ userId: id, mapId: 'wendover', dog: 'black_lab', seconds: 96.5, bestLap: 29, physics: PHYSICS_VERSION }), { best: 100, record: true });
+  assert.deepEqual(db.recordTimeTrial({ userId: id, mapId: 'wendover', dog: 'gsp', seconds: 99, physics: PHYSICS_VERSION }), { best: 96.5, record: false });
+  // (a run under another version of the handling is kept apart)
+  db.recordTimeTrial({ userId: id, mapId: 'wendover', dog: 'gsp', seconds: 50, physics: PHYSICS_VERSION + 1 });
+  assert.deepEqual(db.timeTrialBoards(PHYSICS_VERSION).wendover, [{ userId: id, username: 'Trialist', dog: 'black_lab', seconds: 96.5, bestLap: 29 }]);
+  const bests = db.timeTrialBests(id, PHYSICS_VERSION).wendover;
+  assert.deepEqual([bests.seconds, bests.dog, bests.runs, bests.byDog.gsp], [96.5, 'black_lab', 3, 99]);
+  assert.equal(db.leaderboards().timeTrialVersion, PHYSICS_VERSION);
 });

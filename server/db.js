@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { SHOP_ITEM, SHOP_ITEMS, SLOTS, PLACE_COINS, DID_NOT_FINISH, fitsDog, FREED_DOGS } from '../shared/shop.js';
+import { PHYSICS_VERSION } from '../shared/timeTrial.js';
 import { ACHIEVEMENTS, challengesAt, challengeKey, levelOf, masteryOf, progressView } from '../shared/progress.js';
 
 const SCHEMA = `
@@ -46,6 +47,20 @@ const SCHEMA = `
     raced_at INTEGER NOT NULL,
     humans INTEGER                           -- people in the race (2 or more: the Multiplayer boards; null, from before: by single_player)
   );
+  -- Time Trials (shared/timeTrial.js): every finished run alone on a course, with the handling version it was set under
+  CREATE TABLE IF NOT EXISTS time_trials (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    map_id TEXT NOT NULL,
+    dog TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    best_lap REAL,
+    mirror INTEGER NOT NULL DEFAULT 0,
+    physics INTEGER NOT NULL,
+    raced_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS time_trials_map ON time_trials(map_id, physics, seconds);
+  CREATE INDEX IF NOT EXISTS time_trials_user ON time_trials(user_id);
   CREATE INDEX IF NOT EXISTS race_results_user ON race_results(user_id);
   CREATE INDEX IF NOT EXISTS race_results_map ON race_results(map_id);
   -- the end of a Grand Prix: each signed-in player's final place
@@ -405,13 +420,49 @@ export function openDb(path = ':memory:', { now = () => Date.now(), admins = [] 
       return this.wallet(userId);
     },
 
+    // ---------- time trials ----------
+    /** A finished time trial.  Returns { best: this player's best on the map before it (null: none), record: it beat that } */
+    recordTimeTrial({ userId, mapId, dog, seconds, bestLap = null, mirror = false, physics }) {
+      const before = q('SELECT MIN(seconds) AS best FROM time_trials WHERE user_id = ? AND map_id = ? AND physics = ?').get(userId, mapId, physics)?.best ?? null;
+      q('INSERT INTO time_trials (user_id, map_id, dog, seconds, best_lap, mirror, physics, raced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(userId, mapId, dog, seconds, bestLap, mirror ? 1 : 0, physics, now());
+      return { best: before, record: before === null || seconds < before };
+    },
+    /** The boards for one handling version: on each map, each player's best run (with its dog), fastest first */
+    timeTrialBoards(physics) {
+      const rows = q(`
+        SELECT map_id AS mapId, userId, username, dog, seconds, bestLap FROM (
+          SELECT t.map_id, u.id AS userId, u.username, t.dog, t.seconds, t.best_lap AS bestLap, t.raced_at,
+            ROW_NUMBER() OVER (PARTITION BY t.map_id, t.user_id ORDER BY t.seconds, t.raced_at) AS mine
+          FROM time_trials t JOIN users u ON u.id = t.user_id WHERE t.physics = ?
+        ) WHERE mine = 1 ORDER BY map_id, seconds, raced_at`).all(physics);
+      const maps = {};
+      for (const row of rows) {
+        const list = (maps[row.mapId] ??= []);
+        if (list.length < BOARD_SIZE) list.push({ userId: Number(row.userId), username: row.username, dog: row.dog, seconds: row.seconds, bestLap: row.bestLap });
+      }
+      return maps;
+    },
+    /** One player's own bests for a handling version: { [mapId]: { seconds, dog, bestLap, runs, byDog: { [dog]: seconds } } } */
+    timeTrialBests(userId, physics) {
+      const bests = {};
+      for (const row of q('SELECT map_id AS mapId, dog, MIN(seconds) AS seconds, MIN(best_lap) AS bestLap, COUNT(*) AS runs FROM time_trials WHERE user_id = ? AND physics = ? GROUP BY map_id, dog').all(userId, physics)) {
+        const map = (bests[row.mapId] ??= { seconds: Infinity, dog: null, bestLap: null, runs: 0, byDog: {} });
+        map.byDog[row.dog] = row.seconds; map.runs += Number(row.runs);
+        if (row.seconds < map.seconds) { map.seconds = row.seconds; map.dog = row.dog; }
+        if (row.bestLap != null && (map.bestLap === null || row.bestLap < map.bestLap)) map.bestLap = row.bestLap;
+      }
+      return bests;
+    },
+
     // ---------- leaderboards ----------
     /**
      * Every board at once (they are small), twice: `multiplayer`, races between two or more people, and `singlePlayer`,
      * everything else (against the computer dogs alone).  See the Leaderboards screen
      */
     leaderboards() {
-      return { multiplayer: this.boards(true), singlePlayer: this.boards(false), winRateMinRaces: WIN_RATE_MIN_RACES };
+      return { multiplayer: this.boards(true), singlePlayer: this.boards(false), winRateMinRaces: WIN_RATE_MIN_RACES,
+        timeTrials: this.timeTrialBoards(PHYSICS_VERSION), timeTrialVersion: PHYSICS_VERSION };
     },
     boards(multiplayer) {
       // (a race from before the count was kept, humans null, goes by how it was started: from Multiplayer, Multiplayer (Tom,
@@ -472,7 +523,7 @@ export function openDb(path = ':memory:', { now = () => Date.now(), admins = [] 
         .map(row => [row.map_id, row.lap]));
       const grandPrixWins = Number(q('SELECT COUNT(*) AS n FROM grand_prix_results WHERE user_id = ? AND place = 1').get(userId).n);
       return { races: Number(totals.races), wins: Number(totals.wins), podiums: Number(totals.podiums), finished: Number(totals.finished),
-        grandPrixWins, dogs, favouriteDog: dogs[0]?.dog ?? null, bestLaps };
+        grandPrixWins, dogs, favouriteDog: dogs[0]?.dog ?? null, bestLaps, timeTrials: this.timeTrialBests(userId, PHYSICS_VERSION) };
     },
   };
 }
