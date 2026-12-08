@@ -325,6 +325,15 @@ html.touch .pause-menu__panel button { margin: 4px !important; padding: 12px 10p
 
 /* what the race paid (shared/shop.js), on the results */
 .race-results__coins { display: flex; align-items: center; justify-content: center; gap: 0.4em; margin: 0 0 10px !important; color: var(--zr-yellow) !important; font: 400 22px/1 var(--zr-display); letter-spacing: 0.02em; }
+/* Last Dog Standing (ui/race/HudPanel.jsx): top middle, small; red and pulsing for the dog that is about to go */
+.race-knockout { position: absolute; top: 12px; left: 50%; z-index: 20; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 14px; border: 3px solid #fff; border-radius: 16px; background: linear-gradient(#234a9cf2, #17306ff2); color: #fff; font: 700 13px/1.2 var(--zr-text); pointer-events: none; }
+.race-knockout b { font: 400 15px var(--zr-display); letter-spacing: 0.05em; color: var(--zr-yellow); }
+.race-knockout--danger { background: linear-gradient(#c2261ff2, #8a1410f2); }
+.race-knockout--danger b { color: #fff; }
+.race-knockout--danger.race-knockout--soon { animation: race-knockout-pulse 0.5s ease-in-out infinite alternate; }
+@keyframes race-knockout-pulse { to { transform: translateX(-50%) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .race-knockout--danger.race-knockout--soon { animation: none; } }
 .race-results__progress { margin: 0 0 10px; }
 .race-results__progress p { display: flex; align-items: center; justify-content: center; gap: 0.5em; margin: 0 0 4px !important; font-size: 15px; }
 .race-results__progress b, .race-results__progress strong { color: var(--zr-yellow); }

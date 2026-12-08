@@ -596,7 +596,7 @@ test('race standings rank by lap, checkpoint and distance, follow overtakes, and
   for (let i = 0; i < 3; i++) context.mock.timers.tick(1000);
   const atGo = latest(room.code, 'raceStandings').standings;
   assert.equal(atGo.length, 3, 'the board appears at GO');
-  assert.deepEqual(Object.keys(atGo[0]).sort(), ['away', 'dog', 'finished', 'name', 'place', 'playerId']);
+  assert.deepEqual(Object.keys(atGo[0]).sort(), ['away', 'dog', 'finished', 'name', 'out', 'place', 'playerId']);
 
   const order = () => latest(room.code, 'raceStandings').standings.map(s => s.name);
   const cp0 = map.checkpoints[0], len = Math.hypot(cp0.x, cp0.z);
@@ -3111,4 +3111,39 @@ test('the four of 2026-12-08: Sarge\'s grenades, Aztec\'s spears, Leo\'s lion an
   assert.equal(events('playerBurrowExited').at(-1).playerId, lead.id);
   const standing = latest(room.code, 'raceStandings').standings;
   assert.equal(standing.find(e => e.playerId === lead.id).place, standing.length, `last now (the others were ${back})`);
+});
+
+test('Last Dog Standing: nobody finishes on laps; the dog in last place goes out every so often until one is left, and it wins', context => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const map = MAPS.wendover;
+  const a = client(), b = client(), c = client(), all = [a, b, c];
+  const room = a.call('hostGame', { mapId: 'wendover', name: 'A' }).room;
+  b.call('joinGame', { roomCode: room.code, name: 'B' }); c.call('joinGame', { roomCode: room.code, name: 'C' });
+  assert.equal(b.call('setRules', { knockout: true }).success, false, 'only the host');
+  assert.equal(a.call('setRules', { knockout: true }).success, true);
+  assert.equal(latest(room.code, 'lobbyUpdated').rules.knockout, true);
+  [['gsp', a], ['black_lab', b], ['ralph', c]].forEach(([dog, p]) => p.call('selectDog', { dog }));
+  for (const p of all) p.call('setReady', { ready: true });
+  a.call('startRace');
+  for (const p of all) p.call('raceLoaded');
+  for (let i = 0; i < 3; i++) context.mock.timers.tick(1000);
+  const events = name => server.events.filter(e => e.room === room.code && e.event === name).map(e => e.data);
+  const pass = (ms) => { for (let left = ms; left > 0; left -= 100) context.mock.timers.tick(Math.min(100, left)); };
+  const move = (who, position) => who.call('playerMove', { position, rotation: facing(position), animation: 'Run' });
+  const cp = i => [map.checkpoints[i].x, map.checkpoints[i].y, map.checkpoints[i].z];
+  assert.deepEqual(events('knockoutNext').at(-1), { inMs: 30000, left: 3 });
+  // A leads, then B; C has not moved
+  move(a, cp(0)); move(a, cp(1)); move(b, cp(0));
+  pass(29900);
+  assert.equal(events('playerKnockedOut').length, 0);
+  pass(200);
+  assert.deepEqual(events('playerKnockedOut'), [{ playerId: c.id, name: 'C', place: 3 }]);
+  assert.deepEqual(events('knockoutNext').at(-1), { inMs: 20000, left: 2 });
+  assert.ok(events('raceProgress').some(e => e.playerId === c.id && e.finished && e.out));
+  assert.equal(events('raceEnded').length, 0);
+  pass(20000);
+  assert.deepEqual(events('playerKnockedOut').at(-1), { playerId: b.id, name: 'B', place: 2 });
+  assert.equal(events('playerFinished').at(-1).playerId, a.id, 'the last dog standing has won');
+  assert.equal(events('raceEnded').length, 1);
+  assert.deepEqual(latest(room.code, 'raceStandings').standings.map(e => [e.playerId, e.place, e.out]), [[a.id, 1, false], [b.id, 2, true], [c.id, 3, true]]);
 });

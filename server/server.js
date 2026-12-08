@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { openDb, AccountError } from './db.js';
 import { createAccounts, sessionTokenOf } from './accounts.js';
-import { DEFAULT_RULES, changeRules } from '../shared/raceRules.js';
+import { DEFAULT_RULES, KNOCKOUT, changeRules } from '../shared/raceRules.js';
 import { TRACK_COINS, coinSpots } from '../shared/trackCoins.js';
 import { raceGains, grandPrixGains } from '../shared/progress.js';
 import { coinsForRace, coinsForGrandPrix, dogUnlocked, cosmeticsFor, fitsDog, LOCKED_DOGS, SHOP_ITEM, SHOP_ITEMS } from '../shared/shop.js';
@@ -1276,8 +1276,49 @@ function thrownItemMeetsToy(from, to, toy) {
 // AFTER THE RACE: back to the lobby, same room, same players
 // ---------------------------------
 function clearRaceEndTimers(room) {
-  clearTimeout(room.finishTimer); clearTimeout(room.returnTimer);
+  clearTimeout(room.finishTimer); clearTimeout(room.returnTimer); clearTimeout(room.knockoutTimer); room.knockoutTimer = null;
   room.finishTimer = room.returnTimer = null;
+}
+
+// ---------------------------------
+// LAST DOG STANDING (shared/raceRules.js `knockout`): every so often the dog in last place is out, until one is left
+// ---------------------------------
+const knockoutOn = room => Boolean(room.rules?.knockout) && !room.grandPrix && room.players.size >= 2;
+
+function scheduleKnockout(room, ms) {
+  clearTimeout(room.knockoutTimer);
+  room.knockoutTimer = setTimeout(() => { if (rooms.get(room.code) === room) knockOut(room); }, ms);
+  room.knockoutTimer.unref?.();
+  const left = [...room.players.values()].filter(player => !player.finished).length;
+  io.to(room.code).emit('knockoutNext', { inMs: ms, left });
+}
+
+function knockOut(room) {
+  if (room.status !== 'racing' || !room.knockout) return;
+  const running = raceStandings(room).map(entry => room.players.get(entry.playerId)).filter(player => player && !player.finished);
+  const last = running.at(-1);
+  if (last && running.length >= 2) {
+    last.finished = true; last.out = true; last.outAt = Date.now();
+    last.finishTime = (Date.now() - room.startedAt) / 1000;
+    endSpecial(room, last, 'done');
+    botDrivers.get(last)?.finish();
+    io.to(room.code).emit('playerKnockedOut', { playerId: last.id, name: last.name, place: running.length });
+    broadcastProgress(room, last);
+  }
+  const left = [...room.players.values()].filter(player => !player.finished);
+  // one dog left: it has won.  (Or every person is out, or home: nobody is made to watch the computer's dogs finish it)
+  if (left.length <= 1 || everyoneHome(room)) {
+    if (left.length === 1) {
+      const winner = left[0];
+      winner.finished = true; winner.finishTime = (Date.now() - room.startedAt) / 1000;
+      endSpecial(room, winner, 'done'); botDrivers.get(winner)?.finish();
+      io.to(room.code).emit('playerFinished', { playerId: winner.id, name: winner.name, finishTime: winner.finishTime });
+      broadcastProgress(room, winner);
+    }
+    endRace(room);
+    return;
+  }
+  scheduleKnockout(room, KNOCKOUT.everyMs);
 }
 
 // The first dog is home: the others have a limited time to finish.
@@ -1314,7 +1355,8 @@ function recordRace(room) {
   // (nor a player who went back to the lobby and left their dog to run itself)
   const results = [...room.players.values()].filter(player => player.userId && !player.bot && !player.satOut).map(player => ({
     userId: player.userId, mapId: room.mapId, dog: player.dog, place: places.get(player.id), racers: room.players.size,
-    finished: player.finished, raceSeconds: player.finishTime, bestLap: player.bestLap,
+    // (Last Dog Standing: a place, but no time for the boards)
+    finished: player.finished, raceSeconds: room.knockout ? null : player.finishTime, bestLap: player.bestLap,
     grandPrix: room.grandPrix?.id ?? null, singlePlayer: room.singlePlayer, humans: room.raceHumans ?? 1,
     picked: Math.min(TRACK_COINS.payMost, player.coinsWon ?? 0),          // coins it picked up off the road
   }));
@@ -1587,7 +1629,7 @@ function getRoomData(room) {
     votes: Object.fromEntries(room.votes ?? []),
     voteMsLeft: room.status === 'voting' ? Math.max(0, room.voteEndsAt - Date.now()) : null,
     // a password is needed to join (the password itself is never sent); and who is banned, for the host to let back in
-    rules: { ...DEFAULT_RULES, mirror: Boolean(room.rules?.mirror) },          // the race's options (shared/raceRules.js)
+    rules: { ...DEFAULT_RULES, mirror: Boolean(room.rules?.mirror), knockout: Boolean(room.rules?.knockout) },          // the race's options (shared/raceRules.js)
     locked: Boolean(room.password),
     banned: (room.banned ?? []).map(ban => ({ id: ban.id, name: ban.name })),
     // how long the race has been going (sent as a duration, as above), for the lobby's clock; null before GO
@@ -1825,7 +1867,8 @@ function getRaceProgress(room, player) {
     totalCheckpoints: MAPS[room.mapId].checkpoints.length,
     totalLaps: lapsFor(room.mapId),
     finished: player.finished,
-    finishTime: player.finishTime
+    finishTime: player.finishTime,
+    out: Boolean(player.out)            // (Last Dog Standing: knocked out, not home)
   };
 }
 
@@ -1854,7 +1897,10 @@ function raceStandings(room) {
   return [...room.players.values()]
     .map((player) => ({ player, toGo: player.finished ? 0 : toGo(player) }))
     .sort((a, b) =>
-      (Number(b.player.finished) - Number(a.player.finished))
+      // (Last Dog Standing: the dogs knocked out are below everyone still running, the last one out highest)
+      (Number(Boolean(a.player.out)) - Number(Boolean(b.player.out)))
+      || (a.player.out ? b.player.outAt - a.player.outAt : 0)
+      || (Number(b.player.finished) - Number(a.player.finished))
       || (a.player.finished ? a.player.finishTime - b.player.finishTime : 0)
       || (b.player.lap - a.player.lap)
       || (b.player.checkpoint - a.player.checkpoint)
@@ -1866,6 +1912,7 @@ function raceStandings(room) {
       dog: player.dog,
       place: index + 1,
       finished: player.finished,
+      out: Boolean(player.out),
       away: Boolean(player.away)         // their connection has dropped or gone quiet: the dog is running itself
     }));
 }
@@ -1904,7 +1951,9 @@ function beginCountdown(room) {
       broadcastStandings(room);
       startBots(room);
       clearInterval(room.stallTimer);
-      for (const player of room.players.values()) { player.comeback = 0; player.coinsHeld = 0; player.coinsWon = 0; player.tally = newTally(); }
+      for (const player of room.players.values()) { player.comeback = 0; player.coinsHeld = 0; player.coinsWon = 0; player.tally = newTally(); player.out = false; player.outAt = 0; }
+      room.knockout = knockoutOn(room);
+      if (room.knockout) scheduleKnockout(room, KNOCKOUT.firstMs);
       room.coinsTaken = new Map();
       room.stallTimer = setInterval(() => { chargeComebacks(room, 1); watchForStalls(room); }, 1000);
       room.stallTimer.unref?.();
@@ -1963,7 +2012,8 @@ function checkRaceProgress(room, player, previousPosition) {
   player.bestLap = Math.min(player.bestLap ?? Infinity, lapSeconds);
   player.lapStartedAt = lapEnded;
 
-  if (player.lap >= lapsFor(room.mapId)) {
+  // (Last Dog Standing: nobody is home on laps; they run until they are knocked out)
+  if (player.lap >= lapsFor(room.mapId) && !room.knockout) {
     player.finished = true;
     player.finishTime =
       (Date.now() - room.startedAt) / 1000;

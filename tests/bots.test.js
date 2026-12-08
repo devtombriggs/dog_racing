@@ -36,12 +36,14 @@ test('the road a computer dog follows is the road the pickups are placed on, on 
 });
 
 test('the levels: easy is slower, sees less far ahead and fluffs more jumps than medium, and medium than hard', () => {
-  assert.deepEqual(BOT_LEVEL_IDS, ['easy', 'medium', 'hard']);
-  const { easy, medium, hard } = BOT_LEVELS;
+  assert.deepEqual(BOT_LEVEL_IDS, ['easy', 'medium', 'hard', 'expert']);
+  const { easy, medium, hard, expert } = BOT_LEVELS;
   for (const [worse, better] of [[easy, medium], [medium, hard]]) {
     assert.ok(worse.pace < better.pace && worse.foresight < better.foresight && worse.jumpMiss > better.jumpMiss);
     assert.ok(worse.line < better.line && worse.wander > better.wander && worse.itemSense < better.itemSense);
   }
+  // (Expert, 2026-12-08: no faster than Hard, only driven better)
+  assert.ok(expert.pace === 1 && !expert.holdBack && expert.line > hard.line && expert.wander < hard.wander && expert.jumpMiss < hard.jumpMiss && expert.drift.chance > hard.drift.chance && expert.drift.wall < hard.drift.wall);
   assert.equal(hard.pace, 1, 'the best of them is its dog flat out: no more than a player could have');
   // out on the road: over the same thirty seconds the better dog is further on
   const distance = level => run({ mapId: 'farmyard', dog: 'gsp', level, seconds: 30 }).state.travelled;

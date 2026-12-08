@@ -19,7 +19,7 @@ export const PLACE_COINS = [100, 70, 50, 35, 25, 15];
 export const DID_NOT_FINISH = 5;
 /** Against the computer's dogs alone a race pays this share, by how good they are (so that Easy is not the way to get rich);
  *  a race between two or more people always pays in full. */
-export const BOT_LEVEL_SHARE = { easy: 0.5, medium: 0.75, hard: 1 };
+export const BOT_LEVEL_SHARE = { easy: 0.5, medium: 0.75, hard: 1, expert: 1 };
 /** ...and winning a whole Grand Prix pays this on top */
 export const GRAND_PRIX_COINS = [150, 75, 40];
 

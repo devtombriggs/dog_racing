@@ -49,14 +49,22 @@ export function BotSettings({ session, room, canChange }) {
 
 // The race's options (shared/raceRules.js): the map mirrored.  The host chooses, as with the computer dogs.
 export function RaceOptions({ session, room, canChange }) {
-  const mirror = Boolean(room?.rules?.mirror);
-  if (!canChange) return mirror ? <p className="bot-settings bot-settings--fixed">Race: <strong>Mirror</strong></p> : null;
+  const mirror = Boolean(room?.rules?.mirror), knockout = Boolean(room?.rules?.knockout);
+  if (!canChange) return mirror || knockout ? <p className="bot-settings bot-settings--fixed">Race: <strong>{[knockout && 'Last Dog Standing', mirror && 'Mirror'].filter(Boolean).join(' · ')}</strong></p> : null;
   return (
+    <>
+    <div className="bot-settings" role="group" aria-label="Last Dog Standing">
+      <span className="bot-settings__label">Last Dog Standing<small>No laps: every 20 seconds the dog in last place is out, until one is left</small></span>
+      <span className="bot-settings__levels">
+        <button role="switch" aria-checked={knockout} className={knockout ? 'bot-settings__level--on' : ''} onClick={() => session.setRules({ knockout: !knockout })}>{knockout ? 'On' : 'Off'}</button>
+      </span>
+    </div>
     <div className="bot-settings" role="group" aria-label="Race options">
       <span className="bot-settings__label">Mirror<small>The map as in a mirror: every bend goes the other way</small></span>
       <span className="bot-settings__levels">
         <button role="switch" aria-checked={mirror} className={mirror ? 'bot-settings__level--on' : ''} onClick={() => session.setRules({ mirror: !mirror })}>{mirror ? 'On' : 'Off'}</button>
       </span>
     </div>
+    </>
   );
 }

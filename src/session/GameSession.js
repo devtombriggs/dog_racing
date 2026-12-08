@@ -29,6 +29,8 @@ const NO_RACE = {
   coinsEarned: null,
   // ...and what it added to their progress (shared/progress.js): { xp, level, mastery, achievements, challenges, coins }
   progressEarned: null,
+  // Last Dog Standing (shared/raceRules.js): when the next dog goes out (performance clock) and how many are left, or null
+  knockout: null,
   // coins off the road that this player's dog is carrying (shared/trackCoins.js)
   raceCoins: 0,
   // a time trial (game/ghost.js): the best time on this map before this run (null: none yet), and whether this run beat it
@@ -432,7 +434,7 @@ export class GameSession {
 
         // on to the last lap (of more than one): a fanfare, the words, and the music picks up
         const laps = lapsFor(this.state.room?.mapId ?? DEFAULT_MAP);
-        if (!data.finished && data.lap > this.state.lap && data.lap === laps && laps > 1) {
+        if (!data.finished && data.lap > this.state.lap && data.lap === laps && laps > 1 && !this.state.room?.rules?.knockout) {
           if (!this.guest) { sfx.play('finalLap'); gameAudio.setMusicRate(FINAL_LAP.musicRate); }
           this.set({ racePhase: 'FINAL LAP!' });
           setTimeout(() => { if (this.state.racePhase === 'FINAL LAP!') this.set({ racePhase: '' }); }, FINAL_LAP.bannerMs);
@@ -444,9 +446,13 @@ export class GameSession {
         if (data.finished) {
           this.raceFinished = true;
           this.raceGo = false;
-          this.set({ finishTime: data.finishTime, racePhase: 'FINISHED!' });
+          this.set({ finishTime: data.finishTime, racePhase: data.out ? 'KNOCKED OUT!' : 'FINISHED!', knockout: null });
         }
       },
+
+      // Last Dog Standing: when the next dog goes, and who just went
+      knockoutNext: ({ inMs, left }) => { if (inRace() && !this.state.finishTime) this.set({ knockout: { at: performance.now() + inMs, left } }); },
+      playerKnockedOut: ({ playerId, name }) => { if (playerId !== this.state.socketId) this.#say(`${name} is out!`); if (!this.guest) sfx.play(playerId === this.state.socketId ? 'hit' : 'placeUp'); },
 
       raceStandings: (data) => {
         if (!Array.isArray(data?.standings)) return;

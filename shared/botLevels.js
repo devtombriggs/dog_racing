@@ -1,4 +1,4 @@
-// Computer-controlled dogs: the three levels the host can choose from.  They differ in how a dog is
+// Computer-controlled dogs: the four levels the host can choose from.  They differ in how a dog is
 // driven, not in what the dog can do: every computer dog has its own dog's stats, and none is given
 // speed a player could not have.  The server drives them (server/bots.js); the lobby shows the names.
 
@@ -46,6 +46,14 @@ export const BOT_LEVELS = {
     pace: 1, line: 0.7, wander: 0.05, foresight: 1.2, jumpMiss: 0.005, platformMiss: 0.035, reaction: [0.05, 0.25],
     itemDelay: [0.3, 1.2], itemSense: 2, pickups: 1, dodges: true,
     drift: { chance: 0.75, seconds: 1.6, wall: 0.07 },
+  },
+  // (2026-12-08: as Hard, driven better still: tighter lines, no hesitation, nearly every bend skidded and seldom wrong.  No
+  //  more speed than its dog has, and nothing a player could not do)
+  expert: {
+    name: 'Expert',
+    pace: 1, line: 0.85, wander: 0.02, foresight: 1.6, jumpMiss: 0, platformMiss: 0.015, reaction: [0, 0.12],
+    itemDelay: [0.2, 0.8], itemSense: 2, pickups: 1, dodges: true,
+    drift: { chance: 0.95, seconds: 1.9, wall: 0.025 },
   },
 };
 export const BOT_LEVEL_IDS = Object.keys(BOT_LEVELS);
