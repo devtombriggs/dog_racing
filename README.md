@@ -404,6 +404,31 @@ The rules and numbers are in `shared/kartFeel.js` (tested in `tests/kart-feel.te
   is clicked in the Shop, so anything can be tried before it is bought. A character clicked is shown as itself.
 - **Skins** (`src/cosmetics/skins.js`, the `skin` place): a dog's coat picture redrawn in other colours. Poppy has three.
 
+## Progress, Last Dog Standing, air tricks and settings (2026-12-08)
+
+**Progress** (signed-in players; `shared/progress.js`, counted by the server). Every race gives experience, more for a
+better place; experience makes levels. Experience earned with one dog is that dog's mastery: bronze, silver, gold,
+diamond. There are 19 achievements, each paying coins once, and three daily and three weekly challenges. **Profile** on
+the home screen shows all of it, and the results card shows what a race earned.
+
+**Last Dog Standing** is a race option beside Mirror (host only, not in a Grand Prix). Nobody finishes on laps: after
+30 seconds, and every 20 after, the dog in last place is out, until one is left. The top of the screen counts down and
+warns the dog in last place. No time goes on the leaderboards. Numbers: `KNOCKOUT` in `shared/raceRules.js`.
+
+**Expert** is a fourth level for the computer dogs: no faster than Hard, driven better.
+
+**Air tricks.** Off a kicker ramp, or when a jump carries out over a drop, press Jump again in the air: the dog spins
+once. Land with the spin finished for a small boost. A jump on the flat is never offered one. `TRICK` in
+`shared/kartFeel.js`.
+
+**Settings** (home screen, and "Picture and camera" in the race menu; kept in the browser, `src/settings.js`): picture
+quality Low to Ultra, camera distance, camera shake, reduced motion, readout size, and a performance readout (also
+`?perf=1`).
+
+**For developers.** `npm run simulate` runs every dog round every course and reports times and stuck dogs. Every socket
+message is checked by `server/guard.js` (`RATE_LIMITS=0` turns the rate limits off). See `DEVELOPMENT_PLAN.md`,
+`ARCHITECTURE.md`, `TESTING.md`, `PERFORMANCE.md`, `GAME_BALANCING.md` and `CHANGELOG.md`.
+
 ## Bypass Dash
 
 `bypass_dash` (`shared/bypassData.js`, `src/tracks/bypass/BypassTrack.js`, tests in `tests/bypass.test.js`). It took Squelch Hollow's place in the Treat Cup on 2026-11-26. A 1.43 km lap of the roads round a town, three laps, no boost pads.
