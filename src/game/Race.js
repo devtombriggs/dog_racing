@@ -59,7 +59,7 @@ export class Race {
     const mapId = this.mapId = room.mapId ?? DEFAULT_MAP;
     const socket = this.socket;
 
-    this.stage = new RaceScene(container, MAPS[mapId]);
+    this.stage = new RaceScene(container, MAPS[mapId], mapId);
     this.perf = createPerfOverlay(this.stage.renderer, this.stage.scene);
     const { scene, renderer } = this.stage;
     this.loader = new GLTFLoader();

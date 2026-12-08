@@ -41,6 +41,10 @@ export function GameSettings({ inRace = false }) {
         <b>{percent(s.hudScale)}</b>
       </label>
       <label className="zr-toggle">
+        <input type="checkbox" checked={s.glow} disabled={!QUALITY[s.quality].glow} onChange={event => settings.set({ glow: event.target.checked })} />
+        <span>Glow<small>Lamps, sparks and boosts shine into the picture round them. On High and Ultra picture quality only</small></span>
+      </label>
+      <label className="zr-toggle">
         <input type="checkbox" checked={s.cameraShake} onChange={event => settings.set({ cameraShake: event.target.checked })} />
         <span>Camera shake<small>The picture shakes when the dog is hit, and in an earthquake</small></span>
       </label>

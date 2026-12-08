@@ -13,8 +13,10 @@ const KEY = 'zoomies.settings';
 export const QUALITY = {
   low: { name: 'Low', scale: 0.7, dpr: 1, smooth: false, effects: 0.5 },
   medium: { name: 'Medium', scale: 1, dpr: 1, smooth: true, effects: 1 },
-  high: { name: 'High', scale: 1, dpr: 1.5, smooth: true, effects: 1 },
-  ultra: { name: 'Ultra', scale: 1, dpr: 2, smooth: true, effects: 1 },
+  // (glow: bright lights and effects bleed a little into the picture round them, src/game/RaceScene.js.  It is a second
+  // pass over the whole picture, so only on the two higher settings, and the player can turn it off)
+  high: { name: 'High', scale: 1, dpr: 1.5, smooth: true, effects: 1, glow: true },
+  ultra: { name: 'Ultra', scale: 1, dpr: 2, smooth: true, effects: 1, glow: true },
 };
 export const CAMERA_DISTANCE = { min: 0.8, max: 1.4, step: 0.05 };
 export const HUD_SCALE = { min: 0.8, max: 1.3, step: 0.05 };
@@ -23,7 +25,7 @@ export const CAMERA_HEIGHT = { min: 0.7, max: 1.5, step: 0.05 };
 export const CAMERA_FOLLOW = { min: 0.5, max: 2, step: 0.1 };
 
 const reducedByDefault = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
-const DEFAULTS = () => ({ quality: 'medium', cameraDistance: 1, cameraHeight: 1, cameraFollow: 1, cameraShake: true, reducedMotion: reducedByDefault(), hudScale: 1, showPerf: false });
+const DEFAULTS = () => ({ quality: 'medium', cameraDistance: 1, cameraHeight: 1, cameraFollow: 1, cameraShake: true, glow: true, reducedMotion: reducedByDefault(), hudScale: 1, showPerf: false });
 const clamp = (n, { min, max }, fallback) => (Number.isFinite(Number(n)) ? Math.min(max, Math.max(min, Number(n))) : fallback);
 
 /** Only what a setting may be (anything else in storage is ignored) */
@@ -35,6 +37,7 @@ export function cleanSettings(raw, defaults = DEFAULTS()) {
     cameraHeight: clamp(r.cameraHeight, CAMERA_HEIGHT, defaults.cameraHeight),
     cameraFollow: clamp(r.cameraFollow, CAMERA_FOLLOW, defaults.cameraFollow),
     cameraShake: typeof r.cameraShake === 'boolean' ? r.cameraShake : defaults.cameraShake,
+    glow: typeof r.glow === 'boolean' ? r.glow : defaults.glow,
     reducedMotion: typeof r.reducedMotion === 'boolean' ? r.reducedMotion : defaults.reducedMotion,
     hudScale: clamp(r.hudScale, HUD_SCALE, defaults.hudScale),
     showPerf: typeof r.showPerf === 'boolean' ? r.showPerf : defaults.showPerf,
