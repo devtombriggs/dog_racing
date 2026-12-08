@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { openDb, AccountError } from './db.js';
 import { createAccounts, sessionTokenOf } from './accounts.js';
-import { DEFAULT_RULES, KNOCKOUT, changeRules } from '../shared/raceRules.js';
+import { DEFAULT_RULES, KNOCKOUT, BONE_HUNT, changeRules } from '../shared/raceRules.js';
 import { TRACK_COINS, coinSpots } from '../shared/trackCoins.js';
 import { raceGains, grandPrixGains } from '../shared/progress.js';
 import { coinsForRace, coinsForGrandPrix, dogUnlocked, cosmeticsFor, fitsDog, LOCKED_DOGS, SHOP_ITEM, SHOP_ITEMS } from '../shared/shop.js';
@@ -375,11 +375,12 @@ function collectGoldenBones(room, player, previousPosition) {
     if (room.boneTimers.has(index) || !touchesGoldenBone(previousPosition, player.position, spot)) return;
     io.to(room.code).emit('goldenBoneTaken', { index, playerId: player.id });
     botDrivers.get(player)?.boost();
+    if (room.boneHunt) boneScore(room, player, 1);
     room.boneTimers.set(index, setTimeout(() => {
       if (rooms.get(room.code) !== room) return;
       room.boneTimers.delete(index);
       io.to(room.code).emit('goldenBoneRespawned', { index });
-    }, GOLDEN_BONE_RESPAWN_MS));
+    }, room.boneHunt ? BONE_HUNT.respawnMs : GOLDEN_BONE_RESPAWN_MS));
   });
 }
 
@@ -1205,6 +1206,12 @@ function hitPlayer(room, player, by, item) {
   { const hitter = by !== player.id ? room.players.get(by) : null; if (hitter?.tally) hitter.tally.hitsGiven++; }
   // (knocked over, it drops some of the coins it is carrying: shared/trackCoins.js)
   if (player.coinsHeld > 0) { player.coinsHeld = Math.max(0, player.coinsHeld - TRACK_COINS.lostOnHit); io.to(room.code).emit('trackCoinsLost', { playerId: player.id, held: player.coinsHeld }); }
+  // (Bone Hunt: it drops some of its bones, and the dog that knocked it over takes one)
+  if (room.boneHunt && (player.bones ?? 0) > 0) {
+    const dropped = Math.min(player.bones, BONE_HUNT.lostOnHit), hitter = by !== player.id ? room.players.get(by) : null;
+    boneScore(room, player, -dropped);
+    if (hitter && !hitter.finished) boneScore(room, hitter, Math.min(dropped, BONE_HUNT.stolen));
+  }
   botDrivers.get(player)?.hit(stunMs);
   return true;
 }
@@ -1278,8 +1285,35 @@ function thrownItemMeetsToy(from, to, toy) {
 // AFTER THE RACE: back to the lobby, same room, same players
 // ---------------------------------
 function clearRaceEndTimers(room) {
-  clearTimeout(room.finishTimer); clearTimeout(room.returnTimer); clearTimeout(room.knockoutTimer); room.knockoutTimer = null;
+  clearTimeout(room.finishTimer); clearTimeout(room.returnTimer); clearTimeout(room.knockoutTimer); room.knockoutTimer = null; clearTimeout(room.huntTimer); room.huntTimer = null;
   room.finishTimer = room.returnTimer = null;
+}
+
+// ---------------------------------
+// BONE HUNT (shared/raceRules.js `boneHunt`): most Golden Bones when the time is up
+// ---------------------------------
+function boneScore(room, player, change) {
+  player.bones = Math.max(0, (player.bones ?? 0) + change);
+  io.to(room.code).emit('boneScore', { playerId: player.id, bones: player.bones, change });
+  broadcastStandings(room);
+}
+
+function startBoneHunt(room) {
+  room.huntEndsAt = Date.now() + BONE_HUNT.seconds * 1000;
+  io.to(room.code).emit('boneHuntClock', { msLeft: BONE_HUNT.seconds * 1000 });
+  clearTimeout(room.huntTimer);
+  room.huntTimer = setTimeout(() => {
+    if (rooms.get(room.code) !== room || room.status !== 'racing') return;
+    // time: every dog still running is home, in the order of its bones (raceStandings)
+    for (const player of room.players.values()) {
+      if (player.finished) continue;
+      player.finished = true; player.finishTime = BONE_HUNT.seconds;
+      endSpecial(room, player, 'done'); botDrivers.get(player)?.finish();
+      broadcastProgress(room, player);
+    }
+    endRace(room);
+  }, BONE_HUNT.seconds * 1000);
+  room.huntTimer.unref?.();
 }
 
 // ---------------------------------
@@ -1358,7 +1392,7 @@ function recordRace(room) {
   const results = [...room.players.values()].filter(player => player.userId && !player.bot && !player.satOut).map(player => ({
     userId: player.userId, mapId: room.mapId, dog: player.dog, place: places.get(player.id), racers: room.players.size,
     // (Last Dog Standing: a place, but no time for the boards)
-    finished: player.finished, raceSeconds: room.knockout ? null : player.finishTime, bestLap: player.bestLap,
+    finished: player.finished, raceSeconds: room.knockout || room.boneHunt ? null : player.finishTime, bestLap: player.bestLap,
     grandPrix: room.grandPrix?.id ?? null, singlePlayer: room.singlePlayer, humans: room.raceHumans ?? 1,
     picked: Math.min(TRACK_COINS.payMost, player.coinsWon ?? 0),          // coins it picked up off the road
   }));
@@ -1631,7 +1665,7 @@ function getRoomData(room) {
     votes: Object.fromEntries(room.votes ?? []),
     voteMsLeft: room.status === 'voting' ? Math.max(0, room.voteEndsAt - Date.now()) : null,
     // a password is needed to join (the password itself is never sent); and who is banned, for the host to let back in
-    rules: { ...DEFAULT_RULES, mirror: Boolean(room.rules?.mirror), knockout: Boolean(room.rules?.knockout) },          // the race's options (shared/raceRules.js)
+    rules: { ...DEFAULT_RULES, mirror: Boolean(room.rules?.mirror), knockout: Boolean(room.rules?.knockout), boneHunt: Boolean(room.rules?.boneHunt) },          // the race's options (shared/raceRules.js)
     locked: Boolean(room.password),
     banned: (room.banned ?? []).map(ban => ({ id: ban.id, name: ban.name })),
     // how long the race has been going (sent as a duration, as above), for the lobby's clock; null before GO
@@ -1902,8 +1936,10 @@ function raceStandings(room) {
       // (Last Dog Standing: the dogs knocked out are below everyone still running, the last one out highest)
       (Number(Boolean(a.player.out)) - Number(Boolean(b.player.out)))
       || (a.player.out ? b.player.outAt - a.player.outAt : 0)
-      || (Number(b.player.finished) - Number(a.player.finished))
-      || (a.player.finished ? a.player.finishTime - b.player.finishTime : 0)
+      // (Bone Hunt: the most bones; level on bones, whoever is further round)
+      || (room.boneHunt ? (b.player.bones ?? 0) - (a.player.bones ?? 0) : 0)
+      || (room.boneHunt ? 0 : Number(b.player.finished) - Number(a.player.finished))
+      || (room.boneHunt ? 0 : a.player.finished ? a.player.finishTime - b.player.finishTime : 0)
       || (b.player.lap - a.player.lap)
       || (b.player.checkpoint - a.player.checkpoint)
       || (a.toGo - b.toGo)
@@ -1915,6 +1951,7 @@ function raceStandings(room) {
       place: index + 1,
       finished: player.finished,
       out: Boolean(player.out),
+      ...(room.boneHunt ? { bones: player.bones ?? 0 } : {}),
       away: Boolean(player.away)         // their connection has dropped or gone quiet: the dog is running itself
     }));
 }
@@ -1956,6 +1993,9 @@ function beginCountdown(room) {
       for (const player of room.players.values()) { player.comeback = 0; player.coinsHeld = 0; player.coinsWon = 0; player.tally = newTally(); player.out = false; player.outAt = 0; }
       room.knockout = knockoutOn(room);
       if (room.knockout) scheduleKnockout(room, KNOCKOUT.firstMs);
+      room.boneHunt = Boolean(room.rules?.boneHunt) && !room.grandPrix && !room.knockout;
+      for (const player of room.players.values()) player.bones = 0;
+      if (room.boneHunt) startBoneHunt(room);
       room.coinsTaken = new Map();
       room.stallTimer = setInterval(() => { chargeComebacks(room, 1); watchForStalls(room); }, 1000);
       room.stallTimer.unref?.();
@@ -2015,7 +2055,7 @@ function checkRaceProgress(room, player, previousPosition) {
   player.lapStartedAt = lapEnded;
 
   // (Last Dog Standing: nobody is home on laps; they run until they are knocked out)
-  if (player.lap >= lapsFor(room.mapId) && !room.knockout) {
+  if (player.lap >= lapsFor(room.mapId) && !room.knockout && !room.boneHunt) {
     player.finished = true;
     player.finishTime =
       (Date.now() - room.startedAt) / 1000;
@@ -3307,4 +3347,4 @@ io.on('connection', (socket) => {
 if (env.NO_LISTEN !== '1') httpServer.listen(PORT, () => console.log(`Multiplayer server running on port ${PORT}${env.DB_PATH ? ` (database: ${env.DB_PATH})` : ' (database in memory)'}${accounts.google ? ' · Google sign-in on' : ''}`));
 
 // (for the tests: the database and sign-in the server is using)
-export const forTests = { db, accounts, rooms, shuffleField };
+export const forTests = { db, accounts, rooms, shuffleField, hitPlayer };

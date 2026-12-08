@@ -31,6 +31,8 @@ const NO_RACE = {
   progressEarned: null,
   // Last Dog Standing (shared/raceRules.js): when the next dog goes out (performance clock) and how many are left, or null
   knockout: null,
+  // Bone Hunt: when the time is up (performance clock), or null
+  boneHunt: null,
   // coins off the road that this player's dog is carrying (shared/trackCoins.js)
   raceCoins: 0,
   // a time trial (game/ghost.js): the best time on this map before this run (null: none yet), and whether this run beat it
@@ -436,7 +438,7 @@ export class GameSession {
 
         // on to the last lap (of more than one): a fanfare, the words, and the music picks up
         const laps = lapsFor(this.state.room?.mapId ?? DEFAULT_MAP);
-        if (!data.finished && data.lap > this.state.lap && data.lap === laps && laps > 1 && !this.state.room?.rules?.knockout) {
+        if (!data.finished && data.lap > this.state.lap && data.lap === laps && laps > 1 && !this.state.room?.rules?.knockout && !this.state.room?.rules?.boneHunt) {
           if (!this.guest) { sfx.play('finalLap'); gameAudio.setMusicRate(FINAL_LAP.musicRate); }
           this.set({ racePhase: 'FINAL LAP!' });
           setTimeout(() => { if (this.state.racePhase === 'FINAL LAP!') this.set({ racePhase: '' }); }, FINAL_LAP.bannerMs);
@@ -451,9 +453,13 @@ export class GameSession {
         if (data.finished) {
           this.raceFinished = true;
           this.raceGo = false;
-          this.set({ finishTime: data.finishTime, racePhase: data.out ? 'KNOCKED OUT!' : 'FINISHED!', knockout: null });
+          this.set({ finishTime: data.finishTime, racePhase: data.out ? 'KNOCKED OUT!' : this.state.boneHunt ? 'TIME!' : 'FINISHED!', knockout: null, boneHunt: null });
         }
       },
+
+      // Bone Hunt: the clock, and a bone gained or dropped
+      boneHuntClock: ({ msLeft }) => { if (inRace()) this.set({ boneHunt: { endsAt: performance.now() + msLeft } }); },
+      boneScore: ({ playerId, change }) => { if (playerId === this.state.socketId && change < 0 && !this.guest) this.#say(`Dropped ${-change} bone${change === -1 ? '' : 's'}!`); },
 
       // Last Dog Standing: when the next dog goes, and who just went
       knockoutNext: ({ inMs, left }) => { if (inRace() && !this.state.finishTime) this.set({ knockout: { at: performance.now() + inMs, left } }); },

@@ -3148,3 +3148,40 @@ test('Last Dog Standing: nobody finishes on laps; the dog in last place goes out
   assert.equal(events('raceEnded').length, 1);
   assert.deepEqual(latest(room.code, 'raceStandings').standings.map(e => [e.playerId, e.place, e.out]), [[a.id, 1, false], [b.id, 2, true], [c.id, 3, true]]);
 });
+
+test('Bone Hunt: Golden Bones are the score, a knock drops two and the hitter takes one, and the most bones wins when the time is up', context => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const a = client(), b = client();
+  const room = a.call('hostGame', { mapId: 'wendover', name: 'A' }).room;
+  b.call('joinGame', { roomCode: room.code, name: 'B' });
+  // it and Last Dog Standing are one or the other
+  a.call('setRules', { knockout: true }); a.call('setRules', { boneHunt: true });
+  assert.deepEqual([latest(room.code, 'lobbyUpdated').rules.boneHunt, latest(room.code, 'lobbyUpdated').rules.knockout], [true, false]);
+  [['gsp', a], ['black_lab', b]].forEach(([dog, p]) => p.call('selectDog', { dog }));
+  for (const p of [a, b]) p.call('setReady', { ready: true });
+  a.call('startRace');
+  for (const p of [a, b]) p.call('raceLoaded');
+  for (let i = 0; i < 3; i++) context.mock.timers.tick(1000);
+  const events = name => server.events.filter(e => e.room === room.code && e.event === name).map(e => e.data);
+  assert.deepEqual(events('boneHuntClock').at(-1), { msLeft: 150000 });
+  const live = rooms.get(room.code), [pa, pb] = [live.players.get(a.id), live.players.get(b.id)];
+  // B runs through the first three bones
+  const spots = GOLDEN_BONE_SPOTS.wendover;
+  for (const spot of spots.slice(0, 3)) {
+    b.call('playerMove', { position: [spot.x - 0.5, spot.y, spot.z], rotation: 0, animation: 'Run' });
+    b.call('playerMove', { position: [spot.x + 0.5, spot.y, spot.z], rotation: 0, animation: 'Run' });
+  }
+  assert.equal(pb.bones, 3);
+  assert.deepEqual(events('boneScore').at(-1), { playerId: b.id, bones: 3, change: 1 });
+  assert.equal(latest(room.code, 'raceStandings').standings[0].playerId, b.id);
+  assert.equal(latest(room.code, 'raceStandings').standings[0].bones, 3);
+  // A knocks B over: B drops two, A takes one
+  forTests.hitPlayer(live, pb, a.id, 'ball');
+  assert.deepEqual([pb.bones, pa.bones], [1, 1]);
+  // (level on bones: whoever is further round is ahead)
+  // time
+  for (let t = 0; t < 150000; t += 500) context.mock.timers.tick(500);
+  assert.equal(events('raceEnded').length, 1);
+  const final = latest(room.code, 'raceStandings').standings;
+  assert.ok(final.every(entry => entry.finished) && final.every(entry => entry.bones === 1));
+});

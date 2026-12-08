@@ -49,14 +49,20 @@ export function BotSettings({ session, room, canChange }) {
 
 // The race's options (shared/raceRules.js): the map mirrored.  The host chooses, as with the computer dogs.
 export function RaceOptions({ session, room, canChange }) {
-  const mirror = Boolean(room?.rules?.mirror), knockout = Boolean(room?.rules?.knockout);
-  if (!canChange) return mirror || knockout ? <p className="bot-settings bot-settings--fixed">Race: <strong>{[knockout && 'Last Dog Standing', mirror && 'Mirror'].filter(Boolean).join(' · ')}</strong></p> : null;
+  const mirror = Boolean(room?.rules?.mirror), knockout = Boolean(room?.rules?.knockout), boneHunt = Boolean(room?.rules?.boneHunt);
+  if (!canChange) return mirror || knockout || boneHunt ? <p className="bot-settings bot-settings--fixed">Race: <strong>{[knockout && 'Last Dog Standing', boneHunt && 'Bone Hunt', mirror && 'Mirror'].filter(Boolean).join(' · ')}</strong></p> : null;
   return (
     <>
     <div className="bot-settings" role="group" aria-label="Last Dog Standing">
       <span className="bot-settings__label">Last Dog Standing<small>No laps: every 20 seconds the dog in last place is out, until one is left</small></span>
       <span className="bot-settings__levels">
         <button role="switch" aria-checked={knockout} className={knockout ? 'bot-settings__level--on' : ''} onClick={() => session.setRules({ knockout: !knockout })}>{knockout ? 'On' : 'Off'}</button>
+      </span>
+    </div>
+    <div className="bot-settings" role="group" aria-label="Bone Hunt">
+      <span className="bot-settings__label">Bone Hunt<small>No laps: two and a half minutes to pick up the most Golden Bones. A knock makes a dog drop two</small></span>
+      <span className="bot-settings__levels">
+        <button role="switch" aria-checked={boneHunt} className={boneHunt ? 'bot-settings__level--on' : ''} onClick={() => session.setRules({ boneHunt: !boneHunt })}>{boneHunt ? 'On' : 'Off'}</button>
       </span>
     </div>
     <div className="bot-settings" role="group" aria-label="Race options">

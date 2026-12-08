@@ -76,7 +76,7 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
   const clockNow = useClock(over || raceEndsAt !== null);
   const [watching, setWatching] = useState(false);
   const running = standings.filter(entry => !entry.finished && entry.playerId !== socketId);
-  const mine = standings.find(entry => entry.playerId === socketId), knockout = Boolean(session?.state?.room?.rules?.knockout);
+  const mine = standings.find(entry => entry.playerId === socketId), boneHunt = Boolean(session?.state?.room?.rules?.boneHunt), knockout = Boolean(session?.state?.room?.rules?.knockout) || boneHunt;
   const canWatch = buttons && finishTime !== null && !over && running.length > 0;
   const watchingNow = watching && canWatch;
   useEffect(() => {
@@ -122,7 +122,7 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
 
       {!(table && grandPrix.final) && (
         <>
-          <h2>{mine?.out ? 'Knocked Out!' : knockout && mine?.place === 1 ? 'Last Dog Standing!' : finishTime !== null ? 'Race Complete!' : 'Race Over'}</h2>
+          <h2>{mine?.out ? 'Knocked Out!' : boneHunt ? (mine?.place === 1 ? 'Top Dog!' : 'Time!') : knockout && mine?.place === 1 ? 'Last Dog Standing!' : finishTime !== null ? 'Race Complete!' : 'Race Over'}</h2>
           {finishTime === null && <p>Time ran out before you finished</p>}
           {/* a time trial (game/ghost.js): against this player's own best run on the map */}
           {finishTime !== null && ghost?.beaten && <p><b>New best time!</b> That run is your ghost now.</p>}
@@ -131,7 +131,7 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
       )}
 
       {/* (Last Dog Standing: the place is the result, not a time) */}
-      {finishTime !== null && !(table && grandPrix.final) && <div className="race-results__time">{knockout ? (mine ? ordinal(mine.place) : '') : formatTime(finishTime)}</div>}
+      {finishTime !== null && !(table && grandPrix.final) && <div className="race-results__time">{knockout ? (mine ? `${ordinal(mine.place)}${boneHunt ? ` · 🦴 ${mine.bones ?? 0}` : ''}` : '') : formatTime(finishTime)}</div>}
 
       {coins && (coins.race > 0 || coins.grandPrix > 0) && (
         <p className="race-results__coins" role="status">
