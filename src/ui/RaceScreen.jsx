@@ -81,7 +81,7 @@ export function RaceScreen({ session, state, split = null }) {
       {onTouch && !split && <TouchControls heldItem={state.heldItem} heldItemAs={state.heldItemAs} />}
       <CountdownOverlay racePhase={state.racePhase} />
       <ResultsPanel session={session} finishTime={state.finishTime} lobbyReturnAt={state.lobbyReturnAt}
-        raceEndsAt={state.raceEndsAt} grandPrix={state.grandPrixResults} socketId={state.socketId} buttons={!split || split.index === 0} coins={state.coinsEarned}
+        raceEndsAt={state.raceEndsAt} grandPrix={state.grandPrixResults} socketId={state.socketId} buttons={!split || split.index === 0} coins={state.coinsEarned} progress={state.progressEarned}
         standings={state.standings} spectating={state.spectating} ghost={{ best: state.ghostBest, beaten: state.ghostBeaten }} />
     </div>
   );

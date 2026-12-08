@@ -47,6 +47,9 @@ class Account {
     }
   }
 
+  /** Level, challenges, achievements, mastery and stats (shared/progress.js progressView): signed-in players only */
+  async progress() { return (await request('GET', `/api/progress?t=${Date.now()}`)).progress; }
+
   /** A ticket for the race connection to say who this is (each works once) */
   async ticket() {
     if (this.#ticket) { const ticket = this.#ticket; this.#ticket = null; return ticket; }

@@ -325,6 +325,11 @@ html.touch .pause-menu__panel button { margin: 4px !important; padding: 12px 10p
 
 /* what the race paid (shared/shop.js), on the results */
 .race-results__coins { display: flex; align-items: center; justify-content: center; gap: 0.4em; margin: 0 0 10px !important; color: var(--zr-yellow) !important; font: 400 22px/1 var(--zr-display); letter-spacing: 0.02em; }
+.race-results__progress { margin: 0 0 10px; }
+.race-results__progress p { display: flex; align-items: center; justify-content: center; gap: 0.5em; margin: 0 0 4px !important; font-size: 15px; }
+.race-results__progress b, .race-results__progress strong { color: var(--zr-yellow); }
+.race-results__progress small { color: #c4d3f5; }
+.race-results__progress .zr-bar { flex: 0 0 110px; }
 .race-results__coins img { width: 1.4em; height: 1.4em; }
 .race-results__coins small { margin-left: 0.6em; color: #c4d3f5; font: 700 13px/1 var(--zr-text); letter-spacing: 0; }
 

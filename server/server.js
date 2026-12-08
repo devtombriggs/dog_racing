@@ -22,6 +22,7 @@ import { openDb, AccountError } from './db.js';
 import { createAccounts, sessionTokenOf } from './accounts.js';
 import { DEFAULT_RULES, changeRules } from '../shared/raceRules.js';
 import { TRACK_COINS, coinSpots } from '../shared/trackCoins.js';
+import { raceGains, grandPrixGains } from '../shared/progress.js';
 import { coinsForRace, coinsForGrandPrix, dogUnlocked, cosmeticsFor, fitsDog, LOCKED_DOGS, SHOP_ITEM, SHOP_ITEMS } from '../shared/shop.js';
 
 const PORT = Number(env.PORT || 3001);
@@ -438,6 +439,7 @@ function resetItems(room) {
 
 function useItem(room, player) {
   const item = player.item;
+  if (player.tally) player.tally[item === SPECIAL_ITEM ? 'specialsUsed' : 'itemsUsed']++;
   player.item = null;
   player.guarding = false;
   io.to(room.code).emit('itemChanged', { playerId: player.id, item: null });
@@ -1197,6 +1199,8 @@ function hitPlayer(room, player, by, item) {
   player.hitImmuneUntil = now + stunMs + HIT.immuneMs;           // (safe while it is down, and for a moment after it is up)
   endSpecial(room, player, 'hit');                               // knocked over: whatever special it was using is lost
   io.to(room.code).emit('playerHit', { playerId: player.id, by, item, stunMs });
+  if (player.tally) player.tally.hitsTaken++;
+  { const hitter = by !== player.id ? room.players.get(by) : null; if (hitter?.tally) hitter.tally.hitsGiven++; }
   // (knocked over, it drops some of the coins it is carrying: shared/trackCoins.js)
   if (player.coinsHeld > 0) { player.coinsHeld = Math.max(0, player.coinsHeld - TRACK_COINS.lostOnHit); io.to(room.code).emit('trackCoinsLost', { playerId: player.id, held: player.coinsHeld }); }
   botDrivers.get(player)?.hit(stunMs);
@@ -1299,6 +1303,11 @@ function endRace(room) {
   updateLobby(room);
 }
 
+// What each dog did in the race, for its player's progress (shared/progress.js): counted here, by the server, as it happens
+const newTally = () => ({ hitsTaken: 0, hitsGiven: 0, itemsUsed: 0, specialsUsed: 0, driftBoosts: 0, driftAt: 0 });
+// (the one thing the browser reports: a drift boost.  No dog can earn one more often than this)
+const DRIFT_BOOST_EVERY_MS = 900;
+
 // The race for the leaderboards: a row for each signed-in player still in it (guests and computer dogs are not kept)
 function recordRace(room) {
   const places = new Map(raceStandings(room).map(entry => [entry.playerId, entry.place]));
@@ -1315,6 +1324,17 @@ function recordRace(room) {
   payCoins(room, results.map(result => ({ userId: result.userId, why: 'race', place: result.place,
     // (racers: as many as it started with, if someone has left since: the winner of a race between two is still a winner)
     coins: result.picked + coinsForRace({ place: result.place, finished: result.finished, racers: Math.max(result.racers, result.humans), humans: result.humans, botLevel: room.bots?.level ?? 'hard' }) })));
+  // ...and what it adds to their progress: experience, mastery of the dog, achievements, the day's and week's challenges
+  const lapMetres = fireworkRoute(room.mapId)?.length ?? 0, laps = lapsFor(room.mapId), earned = {};
+  for (const result of results) {
+    const player = [...room.players.values()].find(each => each.userId === result.userId && !each.bot), tally = player?.tally ?? newTally();
+    const summary = { mapId: result.mapId, dog: result.dog, place: result.place, racers: result.racers, finished: Boolean(result.finished),
+      hitsTaken: tally.hitsTaken, hitsGiven: tally.hitsGiven, itemsUsed: tally.itemsUsed, specialsUsed: tally.specialsUsed, driftBoosts: tally.driftBoosts,
+      roadCoins: result.picked, metres: Math.round(lapMetres * (result.finished ? laps : Math.max(0, Math.min(laps, (player?.lap ?? 0))))) };
+    try { const gained = db.addProgress(result.userId, raceGains(summary), summary, result.dog); if (gained && player) earned[player.id] = gained; }
+    catch (error) { console.error('Could not record the progress:', error); }
+  }
+  if (Object.keys(earned).length) io.to(room.code).emit('progressEarned', earned);
 }
 
 // Pays signed-in players and tells the room: { playerId: { coins (just won), total (now held), why, place } }
@@ -1343,6 +1363,13 @@ function recordGrandPrix(room, table) {
   try { db.recordGrandPrix(results); } catch (error) { console.error('Could not record the Grand Prix:', error); }
   // (a place on the podium of a Grand Prix pays on top of its four races)
   payCoins(room, results.filter(result => coinsForGrandPrix(result.place) > 0).map(result => ({ userId: result.userId, why: 'grandPrix', place: result.place, coins: coinsForGrandPrix(result.place) })));
+  const earned = {};
+  for (const result of results) {
+    const player = [...room.players.values()].find(each => each.userId === result.userId && !each.bot);
+    try { const gained = db.addProgress(result.userId, grandPrixGains({ id: result.grandPrix, place: result.place, dog: player?.dog }), { grandPrixDone: true }, player?.dog ?? null); if (gained && player) earned[player.id] = { ...gained, grandPrix: true }; }
+    catch (error) { console.error('Could not record the progress:', error); }
+  }
+  if (Object.keys(earned).length) io.to(room.code).emit('progressEarned', earned);
 }
 
 // ---------------------------------
@@ -1877,7 +1904,7 @@ function beginCountdown(room) {
       broadcastStandings(room);
       startBots(room);
       clearInterval(room.stallTimer);
-      for (const player of room.players.values()) { player.comeback = 0; player.coinsHeld = 0; player.coinsWon = 0; }
+      for (const player of room.players.values()) { player.comeback = 0; player.coinsHeld = 0; player.coinsWon = 0; player.tally = newTally(); }
       room.coinsTaken = new Map();
       room.stallTimer = setInterval(() => { chargeComebacks(room, 1); watchForStalls(room); }, 1000);
       room.stallTimer.unref?.();
@@ -3073,6 +3100,17 @@ io.on('connection', (socket) => {
     if (on === Boolean(player.guarding)) return;
     player.guarding = on;
     io.to(room.code).emit('itemGuard', { playerId, on });
+  });
+
+  // A drift boost fired (the skid is the browser's: this is only counted, for achievements and challenges, and no more
+  // often than a dog could earn one)
+  socket.on('driftBoost', () => {
+    const room = rooms.get(playerRooms.get(playerId));
+    const player = room?.status === 'racing' ? room.players.get(playerId) : null;
+    if (!player?.tally || player.finished) return;
+    const at = Date.now();
+    if (at - player.tally.driftAt < DRIFT_BOOST_EVERY_MS) return;
+    player.tally.driftAt = at; player.tally.driftBoosts++;
   });
 
   socket.on('useItem', () => {

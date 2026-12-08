@@ -71,7 +71,7 @@ function GrandPrixTable({ grandPrix, socketId }) {
 // Home while others are still running: Watch the race puts the results away and the camera behind another dog, with
 // arrows (and the arrow keys) to go from dog to dog (Tom, 2026-11-27: "spectate by jumping to each character view")
 // standings: the race order; spectating: the id of the dog being watched (session.state.spectating)
-export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = null, grandPrix = null, socketId = null, buttons = true, coins = null, standings = [], spectating = null, ghost = null }) {
+export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = null, grandPrix = null, socketId = null, buttons = true, coins = null, progress = null, standings = [], spectating = null, ghost = null }) {
   const over = lobbyReturnAt !== null;
   const clockNow = useClock(over || raceEndsAt !== null);
   const [watching, setWatching] = useState(false);
@@ -137,6 +137,17 @@ export function ResultsPanel({ session, finishTime, lobbyReturnAt, raceEndsAt = 
           <b>+{coins.race + coins.grandPrix}</b> coins{coins.grandPrix > 0 ? ` (${coins.grandPrix} for the Grand Prix)` : ''}
           <small>You have {Number(coins.total).toLocaleString('en-GB')}</small>
         </p>
+      )}
+
+      {/* what the race added to this player's progress (shared/progress.js): experience, a new level, achievements, challenges */}
+      {progress && (
+        <div className="race-results__progress" role="status">
+          <p><b>+{progress.xp} XP</b>{progress.level.after.level > progress.level.before.level ? <strong> Level {progress.level.after.level}!</strong> : <small> Level {progress.level.after.level}</small>}
+            <span className="zr-bar"><i style={{ width: `${Math.min(100, (progress.level.after.into / progress.level.after.need) * 100)}%` }} /></span></p>
+          {progress.mastery && progress.mastery.after.tier && progress.mastery.after.tier.id !== progress.mastery.before.tier?.id && <p><strong>{progress.mastery.after.tier.name} mastery!</strong></p>}
+          {progress.achievements.map(each => <p key={each.id}><strong>Achievement: {each.name}</strong> <small>+{each.coins} coins</small></p>)}
+          {progress.challenges.map(each => <p key={each.id}><strong>Challenge done: {each.name}</strong> <small>+{each.coins} coins</small></p>)}
+        </div>
       )}
 
       <p>

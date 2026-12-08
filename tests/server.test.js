@@ -335,7 +335,12 @@ test('a signed-in player\'s race goes on the leaderboards with its best lap; a g
     const paid = latest(room.code, 'coinsEarned')[host.id];
     assert.ok(paid.coins >= 100 && paid.coins <= 130 && paid.total === paid.coins && paid.why === 'race' && paid.place === 1);
     assert.deepEqual(Object.keys(latest(room.code, 'coinsEarned')), [host.id]);
-    assert.equal(db.wallet(user.id).coins, paid.coins);
+    // (2026-12-08: and its progress, shared/progress.js: experience, and the achievements a first win earns, paid in coins)
+    const gained = latest(room.code, 'progressEarned')[host.id];
+    assert.ok(gained.xp >= 100 && gained.achievements.some(each => each.id === 'first_win') && gained.mastery.dog);
+    assert.deepEqual(Object.keys(latest(room.code, 'progressEarned')), [host.id]);
+    assert.equal(db.wallet(user.id).coins, paid.coins + gained.coins);
+    assert.equal(db.progress(user.id).stats.wins, 1);
     // signed out again: back to a guest's name
     assert.equal(host.call('account', { ticket: null }).user, null);
     host.call('leaveGame');

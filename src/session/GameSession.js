@@ -27,6 +27,8 @@ const NO_RACE = {
   grandPrixResults: null,
   // what this race paid (a signed-in player): { race, grandPrix, total } coins (shared/shop.js), or null
   coinsEarned: null,
+  // ...and what it added to their progress (shared/progress.js): { xp, level, mastery, achievements, challenges, coins }
+  progressEarned: null,
   // coins off the road that this player's dog is carrying (shared/trackCoins.js)
   raceCoins: 0,
   // a time trial (game/ghost.js): the best time on this map before this run (null: none yet), and whether this run beat it
@@ -479,6 +481,16 @@ export class GameSession {
         const now = this.state.coinsEarned ?? { race: 0, grandPrix: 0, total: 0 };
         this.set({ coinsEarned: { ...now, [mine.why === 'grandPrix' ? 'grandPrix' : 'race']: mine.coins, total: mine.total } });
         if (!this.guest) account.setCoins(mine.total);
+      },
+
+      // experience, achievements and challenges from the race just run (a Grand Prix's end comes as a second one: added up)
+      progressEarned: (earned) => {
+        const mine = earned?.[this.state.socketId ?? this.socket?.id];
+        if (!mine) return;
+        const was = this.state.progressEarned;
+        this.set({ progressEarned: !was ? mine : { ...mine, xp: was.xp + mine.xp, coins: was.coins + mine.coins, level: { before: was.level.before, after: mine.level.after },
+          mastery: mine.mastery ?? was.mastery, achievements: [...was.achievements, ...mine.achievements], challenges: [...was.challenges, ...mine.challenges] } });
+        if (!this.guest && mine.coins) account.refresh();
       },
 
       raceEnded: (data) => {

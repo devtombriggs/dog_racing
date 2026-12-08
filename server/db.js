@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { SHOP_ITEM, SHOP_ITEMS, SLOTS, PLACE_COINS, DID_NOT_FINISH, fitsDog, FREED_DOGS } from '../shared/shop.js';
+import { ACHIEVEMENTS, challengesAt, challengeKey, levelOf, masteryOf, progressView } from '../shared/progress.js';
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS users (
@@ -71,6 +72,20 @@ const SCHEMA = `
     slot TEXT NOT NULL,
     item_id TEXT NOT NULL,
     PRIMARY KEY (user_id, dog, slot)
+  );
+  -- progress (shared/progress.js): everything a player has done is a count under a name (xp, wins, dogxp:gsp, map:wendover,
+  -- ch:d20431:d_races ...), and what they have been given for it (an achievement, a challenge) is a row, so nothing pays twice
+  CREATE TABLE IF NOT EXISTS counters (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    value INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, key)
+  );
+  CREATE TABLE IF NOT EXISTS awards (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    award_id TEXT NOT NULL,
+    earned_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, award_id)
   );
   -- friends (Tom, 2026-11-27): one row for each pair, from the player who asked to the player they asked; accepted once that
   -- player says yes.  Either may end it.
@@ -277,6 +292,58 @@ export function openDb(path = ':memory:', { now = () => Date.now(), admins = [] 
       transaction(() => { for (const r of results) insert.run(r.userId, r.grandPrix, r.place, r.points, now(), r.humans ?? 1); });
     },
 
+    // ---------- progress (shared/progress.js): experience, mastery, achievements, challenges ----------
+    countersOf(userId) {
+      return Object.fromEntries(q('SELECT key, value FROM counters WHERE user_id = ?').all(userId).map(row => [row.key, Number(row.value)]));
+    },
+    /** What the Profile screen shows, or null if there is no such player */
+    progress(userId) {
+      if (!q('SELECT 1 FROM users WHERE id = ?').get(userId)) return null;
+      return progressView(this.countersOf(userId), q('SELECT award_id FROM awards WHERE user_id = ?').all(userId).map(row => row.award_id), now());
+    },
+    /**
+     * Adds what a race (or the end of a Grand Prix) earned: gains = { xp, counters, trophy? } from shared/progress.js, and
+     * `summary`, the race as the challenges count it (or null).  Pays every achievement and challenge this completes, once.
+     * Returns { xp, level: { before, after }, mastery: { dog, before, after } | null, achievements, challenges, coins }.
+     */
+    addProgress(userId, gains, summary = null, dog = null) {
+      if (!q('SELECT 1 FROM users WHERE id = ?').get(userId)) return null;
+      const add = q('INSERT INTO counters (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = value + excluded.value');
+      const set = q('INSERT INTO counters (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value');
+      const award = q('INSERT OR IGNORE INTO awards (user_id, award_id, earned_at) VALUES (?, ?, ?)');
+      return transaction(() => {
+        const before = this.countersOf(userId), running = challengesAt(now());
+        for (const [key, value] of Object.entries(gains.counters ?? {})) if (value > 0) add.run(userId, key, Math.round(value));
+        // (a trophy is the best place ever taken in that cup: 1 gold, 2 silver, 3 bronze)
+        if (gains.trophy && !(before[gains.trophy.key] > 0 && before[gains.trophy.key] <= gains.trophy.place)) set.run(userId, gains.trophy.key, gains.trophy.place);
+        // (yesterday's and last week's challenge counts are finished with)
+        const keep = running.map(challengeKey);
+        q(`DELETE FROM counters WHERE user_id = ? AND key LIKE 'ch:%' AND key NOT IN (${keep.map(() => '?').join(',')})`).run(userId, ...keep);
+        if (summary) for (const each of running) { const n = Math.round(each.count(summary) || 0); if (n > 0) add.run(userId, challengeKey(each), n); }
+        let counters = this.countersOf(userId), coins = 0, xp = gains.xp ?? 0;
+        const challenges = [], achievements = [];
+        for (const each of running) {
+          if ((counters[challengeKey(each)] ?? 0) < each.need || !Number(award.run(userId, challengeKey(each), now()).changes)) continue;
+          challenges.push({ id: each.id, kind: each.kind, name: each.name, coins: each.coins, xp: each.xp });
+          coins += each.coins; xp += each.xp;
+          add.run(userId, 'xp', each.xp);
+        }
+        if (challenges.length) counters = this.countersOf(userId);
+        for (const each of ACHIEVEMENTS) {
+          if (each.have(counters) < each.need || !Number(award.run(userId, `ach:${each.id}`, now()).changes)) continue;
+          achievements.push({ id: each.id, name: each.name, blurb: each.blurb, coins: each.coins });
+          coins += each.coins;
+        }
+        if (coins) { q('UPDATE users SET coins = coins + ? WHERE id = ?').run(coins, userId); add.run(userId, 'coinsEarned', coins); }
+        const key = dog ? `dogxp:${dog}` : null;
+        return {
+          xp, coins, achievements, challenges,
+          level: { before: levelOf(before.xp ?? 0), after: levelOf(counters.xp ?? 0) },
+          mastery: key ? { dog, before: masteryOf(before[key] ?? 0), after: masteryOf(counters[key] ?? 0) } : null,
+        };
+      });
+    },
+
     // ---------- coins, the shop and the garage (shared/shop.js) ----------
     /** What a player has: { coins, owned: [item id], equipped: { dog: { slot: item id } } } */
     /** Is this account one of the admins' (see openDb)? */
@@ -308,7 +375,9 @@ export function openDb(path = ':memory:', { now = () => Date.now(), admins = [] 
     /** Pays a player (a race's winnings).  Returns how many coins they have now. */
     addCoins(userId, coins) {
       const n = Math.max(0, Math.round(Number(coins) || 0));
-      if (n) q('UPDATE users SET coins = coins + ? WHERE id = ?').run(n, userId);
+      if (n && Number(q('UPDATE users SET coins = coins + ? WHERE id = ?').run(n, userId).changes)) {
+        q('INSERT INTO counters (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = value + excluded.value').run(userId, 'coinsEarned', n);
+      }
       return Number(q('SELECT coins FROM users WHERE id = ?').get(userId)?.coins ?? 0);
     },
     /** Buys something from the shop.  Throws AccountError with words for the player.  Returns their wallet. */

@@ -243,6 +243,13 @@ export function createAccounts(db, env = {}, { fetchImpl = globalThis.fetch, now
 
     'GET /api/leaderboards': (req, res) => send(res, 200, db.leaderboards()),
 
+    // Experience, mastery, achievements and the day's and week's challenges (shared/progress.js): the player's own
+    'GET /api/progress': (req, res) => {
+      const user = db.userForSession(sessionTokenOf(req));
+      if (!user) return send(res, 401, { error: 'Sign in to see your progress' });
+      send(res, 200, { progress: db.progress(user.id) });
+    },
+
     // The shop and the garage (shared/shop.js).  Each answers with the player's wallet as it now is.
     'POST /api/shop/buy': async (req, res) => {
       const user = db.userForSession(sessionTokenOf(req));

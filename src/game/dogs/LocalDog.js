@@ -407,6 +407,7 @@ export class LocalDog extends DogAvatar {
       this.kick = { left: give, rate: give / DRIFT_ARC.kickSeconds, upTo: boosted };
     }
     this.skid.burst(tier, earned.super);
+    this.race.socket?.emit('driftBoost');        // (counted for achievements and challenges: shared/progress.js)
     sfx.play(earned.super ? 'bigBoost' : 'boost');
     this.race.input.rumble(earned.super ? 0.8 : 0.5, 180);
   }

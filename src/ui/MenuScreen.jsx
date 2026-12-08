@@ -7,6 +7,7 @@ import { useAccount } from './useAccount.js';
 import { account } from '../session/account.js';
 import { onTouch } from '../touch.js';
 import { Coins } from './shopArt.jsx';
+import { ProfileSheet } from './ProfileSheet.jsx';
 
 // The first screen: how you want to play, and who you are (the badge at the top right).
 //   Single Player   (Tom, 2026-11-19: no Grand Prix or Maps buttons here for now)
@@ -118,7 +119,10 @@ export function MenuScreen({ session, state }) {
           <div className="zr-home__menu">
             <button className="zr-btn zr-btn--yellow" data-pad-first="" disabled={!connected} onClick={() => session.startSinglePlayer()}>{ICONS.flags}Single Player</button>
             <button className="zr-btn" disabled={!connected} onClick={() => setMultiplayer(true)}>{ICONS.people}Multiplayer</button>
-            <button className="zr-btn zr-btn--purple" onClick={session.openLeaderboards}>{ICONS.trophy}Leaderboards</button>
+            <div className="zr-home__pair">
+              <button className="zr-btn zr-btn--purple" onClick={session.openLeaderboards}>{ICONS.trophy}Boards</button>
+              <button className="zr-btn zr-btn--purple" onClick={() => setSheet('profile')}>{ICONS.person}Profile</button>
+            </div>
             {/* the coins races pay: spent in the Shop, and what is bought is put on in the Garage */}
             <div className="zr-home__pair">
               <button className="zr-btn zr-btn--green" onClick={session.openShop}>{ICONS.shop}Shop</button>
@@ -165,6 +169,7 @@ export function MenuScreen({ session, state }) {
       ) : null}
       {sheet === 'settings' && <Settings session={session} state={state} close={() => setSheet(null)} />}
       {sheet === 'controls' && <Controls close={() => setSheet(null)} />}
+      {sheet === 'profile' && <ProfileSheet close={() => setSheet(null)} user={user} />}
       {(sheet === 'account' || googleSheet) && (
         <AccountSheet close={closeAccount} key={googleSheet && fromGoogle === 'username' && pending ? 'username' : 'other'}
           mode={googleSheet ? (fromGoogle === 'username' && pending ? 'username' : 'signin') : accountMode.mode}
