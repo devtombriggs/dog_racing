@@ -60,6 +60,7 @@ function dotTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+const FAR = 170;               // metres from the camera beyond which a bone is not drawn
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 
 export function createGoldenBones({ scene, renderer, placements, config = {} }) {
@@ -194,11 +195,16 @@ export function createGoldenBones({ scene, renderer, placements, config = {} }) 
 
     /** Animate, check for a pickup and run the trails. Returns true on the frame a bone is taken.
      *  others: Map of other dogs' positions (id -> Vector3), for their boost trails. */
-    update(delta, playerPosition, canCollect = true, others = null) {
+    update(delta, playerPosition, canCollect = true, others = null, eye = playerPosition) {
       const t = now();
       let collected = false;
       for (const b of bones) {
         b.stateTime += delta;
+        // (a bone too far from the camera to be made out is not drawn or moved: each is half a dozen things to draw, and
+        //  a map has thirty and more.  Its clock still runs, so it is in step when it is seen again)
+        const far = eye ? (eye.x - b.base.x) ** 2 + (eye.z - b.base.z) ** 2 > FAR * FAR : false;
+        b.holder.visible = !far;
+        if (far && b.state === 'idle') continue;
         const showing = b.state === 'idle' || b.state === 'respawn';
         // idle motion
         b.pivot.rotation.y += C.spinSpeed * delta;

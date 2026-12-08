@@ -319,6 +319,8 @@ export class GameSession {
   }
 
   connect() {
+    // (the developer's page only: a handle on the game that is connected, for scripted checks from the console)
+    if (import.meta.env?.DEV && !this.guest && typeof window !== 'undefined') window.__zrSession = this;
     const socket = io(SERVER_URL);
     this.socket = socket;
     // (what the browser was doing when a connection dropped: told to the server, for its log, once back)

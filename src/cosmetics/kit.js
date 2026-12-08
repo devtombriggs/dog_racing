@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // The modelling kit every cosmetic is built with (hats.js, neckwear.js, backpieces.js, rides.js): smooth, well-divided
 // shapes, cloth that looks like cloth and metal that looks like metal under the game's lighting (ACES, no environment
@@ -33,12 +33,69 @@ export function kit(name = 'Cosmetic') {
     animate(step) { movers.push(step); },
     done() {
       let time = 0;
+      // (a thing that does not move is made one mesh to each of its materials: Berri's garland was 156 things to draw)
+      if (!movers.length) for (const made of flatten(group)) own(made);
       group.userData.dispose = () => { for (const thing of owned) thing.dispose?.(); };
       group.userData.update = movers.length ? (delta, speed = 0) => { time += delta; for (const step of movers) step(delta, speed, time); } : null;
       return group;
     },
   };
   return api;
+}
+
+// ---------- one mesh to a material
+// Every part of `group` that is drawn the same way (the same material, or two plain ones that match in every setting) is
+// put together into one mesh, in the group's own space.  Returns the geometries it made, to be thrown away with the rest.
+const SETTINGS = ['type', 'roughness', 'metalness', 'emissiveIntensity', 'opacity', 'transparent', 'side', 'flatShading', 'vertexColors', 'depthWrite', 'blending', 'toneMapped', 'alphaTest', 'wireframe', 'envMapIntensity', 'clearcoat', 'sheen', 'transmission', 'bumpScale'];
+const MAPS = ['map', 'bumpMap', 'normalMap', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'aoMap', 'envMap'];
+function drawnAs(material) {
+  if (Array.isArray(material) || MAPS.some(name => material[name]) || material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return material.uuid;
+  return [...SETTINGS.map(name => material[name]), material.color?.getHex(), material.emissive?.getHex(), material.sheenColor?.getHex()].join('|');
+}
+export function flatten(group) {
+  group.updateMatrixWorld(true);
+  const inward = new THREE.Matrix4().copy(group.matrixWorld).invert(), buckets = new Map(), made = [];
+  group.traverse((part) => {
+    if (!part.isMesh || part.isSkinnedMesh || part.isInstancedMesh || Array.isArray(part.material) || !part.visible || part.userData.keep) return;
+    for (let up = part.parent; up && up !== group; up = up.parent) if (!up.visible || up.userData.keep) return;
+    const key = drawnAs(part.material);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(part);
+  });
+  for (const parts of buckets.values()) {
+    if (parts.length < 2) continue;
+    const textured = MAPS.some(name => parts[0].material[name]);
+    if (textured && !parts.every(part => part.geometry.getAttribute('uv'))) continue;
+    const pieces = parts.map((part) => {
+      const matrix = new THREE.Matrix4().multiplyMatrices(inward, part.matrixWorld);
+      const source = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
+      const piece = new THREE.BufferGeometry();
+      piece.setAttribute('position', source.getAttribute('position'));
+      if (!source.getAttribute('normal')) source.computeVertexNormals();
+      piece.setAttribute('normal', source.getAttribute('normal'));
+      if (textured) piece.setAttribute('uv', source.getAttribute('uv'));
+      piece.applyMatrix4(matrix);
+      // (a part that was mirrored has its faces the wrong way round: turn each one back)
+      if (matrix.determinant() < 0) {
+        for (const name of Object.keys(piece.attributes)) {
+          const attribute = piece.getAttribute(name), size = attribute.itemSize, array = attribute.array;
+          for (let i = 0; i + 2 < attribute.count; i += 3) for (let k = 0; k < size; k++) { const b = (i + 1) * size + k, c = (i + 2) * size + k, held = array[b]; array[b] = array[c]; array[c] = held; }
+        }
+      }
+      return piece;
+    });
+    const geometry = mergeGeometries(pieces, false);
+    for (const piece of pieces) piece.dispose();
+    if (!geometry) continue;
+    const mesh = new THREE.Mesh(geometry, parts[0].material);
+    mesh.name = `${group.name}_${parts[0].material.name || 'parts'}`;
+    mesh.castShadow = parts.some(part => part.castShadow); mesh.receiveShadow = parts.some(part => part.receiveShadow);
+    mesh.renderOrder = parts[0].renderOrder;
+    for (const part of parts) part.removeFromParent();
+    group.add(mesh);
+    made.push(geometry);
+  }
+  return made;
 }
 
 // ---------- materials

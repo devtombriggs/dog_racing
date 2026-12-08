@@ -1,5 +1,6 @@
 import { settings } from '../settings.js';
 import { createPerfOverlay } from './perfOverlay.js';
+import { chunkHerds } from './herdChunks.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/Addons.js';
 import { MAPS, DEFAULT_MAP, PROCEDURAL_TRACKS } from '../../shared/maps.js';
@@ -59,7 +60,7 @@ export class Race {
     const socket = this.socket;
 
     this.stage = new RaceScene(container, MAPS[mapId]);
-    this.perf = createPerfOverlay(this.stage.renderer);
+    this.perf = createPerfOverlay(this.stage.renderer, this.stage.scene);
     const { scene, renderer } = this.stage;
     this.loader = new GLTFLoader();
 
@@ -231,8 +232,10 @@ export class Race {
     this.#readySent = true;
     // (everything built and on the graphics card before the race is said to be ready; and once more in the countdown, for
     //  what finished loading late: an item's model, a special's clips)
+    // (scenery that is many copies of one thing, dealt out into squares of the map so that what is out of view is not drawn)
+    this.herds = chunkHerds(this.stage.scene);
     this.stage.warmUp();
-    this.#warmAgain = setTimeout(() => { if (!this.#disposed) this.stage.warmUp(); }, 1500);
+    this.#warmAgain = setTimeout(() => { if (this.#disposed) return; this.herds?.settle(); this.stage.warmUp(); }, 1500);
     if (this.resume) {
       // back in a race that is going: the server has been running the dog; take it over where it now is
       this.socket.emit('backInRace', (response) => {
@@ -624,7 +627,7 @@ export class Race {
     const otherDogs = new Map();
     remotes.forEach((remote, id) => otherDogs.set(id, remote.position));
     // (Ralph flying cannot take a Golden Bone: Tom, 2026-11-21.  He flies through it and leaves it for the others)
-    if (goldenBones.update(delta, player.position, canMove && !local.carried && !specials.physics(local.id)?.flyHeight, otherDogs)) local.boneKick();
+    if (goldenBones.update(delta, player.position, canMove && !local.carried && !specials.physics(local.id)?.flyHeight, otherDogs, this.stage.camera.position)) local.boneKick();
 
     // ---------------------------------
     // RACE TIMER
@@ -732,6 +735,7 @@ export class Race {
     this.chaseCamera.reach = specials.physics(watched?.id ?? local.id)?.giant ? 1.6 : specials.physics(watched?.id ?? local.id)?.camera ?? 1;         // (Nacho's Gigante Mode: back far enough to see all of him)
     this.chaseCamera.update(delta, watched ? false : Boolean(local.launchFlight), !watched && canMove && this.input.lookBack);
     if (settings.state.cameraShake && !settings.state.reducedMotion) this.quake.shake(this.stage.camera);
+    this.herds?.update(this.stage.camera, this.stage.scene.fog);
     this.perf.lap('effects');
     this.stage.render();
     this.perf.lap('draw');
@@ -773,6 +777,7 @@ export class Race {
     this.input.dispose();
     this.#timer.disconnect();
     this.perf.dispose();
+    this.herds?.dispose();
     clearTimeout(this.#warmAgain);
     this.stage.dispose();
   }

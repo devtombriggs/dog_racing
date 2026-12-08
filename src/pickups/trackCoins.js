@@ -21,7 +21,7 @@ export function createTrackCoins({ scene, mapId }) {
   const materials = [new THREE.MeshStandardMaterial({ color: 0xe0a51e, ...gold }), new THREE.MeshStandardMaterial({ color: 0xffffff, map: face, ...gold }), new THREE.MeshStandardMaterial({ color: 0xffffff, map: face, ...gold })];
   const geometry = new THREE.CylinderGeometry(0.5, 0.5, 0.09, 28).rotateX(Math.PI / 2);
   const mesh = new THREE.InstancedMesh(geometry, materials, Math.max(1, spots.length));
-  mesh.count = spots.length; mesh.frustumCulled = false; mesh.castShadow = false;
+  mesh.count = spots.length; mesh.frustumCulled = false; mesh.userData.keepWhole = true; mesh.castShadow = false;
   scene.add(mesh);
   const back = new Float64Array(spots.length), grow = new Float32Array(spots.length).fill(1);
   const at = new THREE.Object3D();

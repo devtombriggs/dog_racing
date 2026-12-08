@@ -3,13 +3,40 @@
 // measured while it is off.
 //
 //   const perf = createPerfOverlay(renderer);   each frame: perf.frame(delta, on, extra?);   perf.dispose();
-export function createPerfOverlay(renderer) {
+// What the scene is made of, heaviest first (from the console: __zrPerf.audit()).  Each line: triangles drawn (a herd's
+// are its own times how many there are), how many things, how many draw calls, and the name of the thing or its material.
+function audit(scene) {
+  const byName = new Map();
+  let calls = 0, triangles = 0, hidden = 0;
+  scene.traverse((object) => {
+    if (!(object.isMesh || object.isPoints || object.isLine)) return;
+    let shown = true;
+    for (let up = object; up; up = up.parent) if (!up.visible) { shown = false; break; }
+    if (!shown) { hidden++; return; }
+    const geometry = object.geometry, count = geometry.index ? geometry.index.count : geometry.getAttribute('position')?.count ?? 0;
+    const each = object.isMesh ? count / 3 : 0, copies = object.isInstancedMesh ? object.count : 1;
+    const materials = Array.isArray(object.material) ? object.material.length : 1;
+    let named = null;
+    for (let up = object.parent; up && !named; up = up.parent) if (up.name) named = up.name;
+    let name = object.name || `${named ?? '?'} > ${(Array.isArray(object.material) ? object.material[0] : object.material)?.name || object.geometry.type}`;
+    name = name.replace(/[._-]?\d+$/, '');
+    const row = byName.get(name) ?? { name, triangles: 0, things: 0, calls: 0 };
+    row.triangles += each * copies; row.things++; row.calls += materials;
+    byName.set(name, row);
+    calls += materials; triangles += each * copies;
+  });
+  const rows = [...byName.values()].sort((a, b) => b.triangles - a.triangles);
+  return { calls, triangles: Math.round(triangles), hidden, things: rows.reduce((n, row) => n + row.things, 0), top: rows.slice(0, 25).map(row => `${Math.round(row.triangles)} tris  ${row.things} things  ${row.calls} calls  ${row.name}`), mostCalls: [...rows].sort((a, b) => b.calls - a.calls).slice(0, 15).map(row => `${row.calls} calls  ${Math.round(row.triangles)} tris  ${row.name}`) };
+}
+
+export function createPerfOverlay(renderer, scene = null) {
   let box = null, frames = 0, time = 0, worst = 0, last = 0;
   const laps = [];        // where this frame's time went: [name, when]
   const noted = { what: '', at: -1e9 };       // the last thing the server said (a frame that sticks is put down to it)
   // every frame of the race, on or off (cheap): how many there were, and the ones that stuck (longer than 50 ms, and than 100)
   const whole = { frames: 0, seconds: 0, over50: 0, over100: 0, worst: 0, calls: 0, triangles: 0, long: [] };
   if (typeof window !== 'undefined') window.__zrPerf = whole;
+  if (scene) whole.audit = () => audit(scene);
   const hide = () => { if (box) { box.remove(); box = null; } };
   return {
     /** extra: () => [lines] more to show (the network's numbers) */
