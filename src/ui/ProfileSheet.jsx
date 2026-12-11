@@ -20,7 +20,7 @@ function endsIn(at) {
   return hours >= 24 ? `${Math.ceil(hours / 24)} days left` : hours >= 1 ? `${Math.ceil(hours)} h left` : 'under an hour left';
 }
 
-export function ProfileSheet({ close, user }) {
+export function ProfileSheet({ close, user, openAccount }) {
   const [progress, setProgress] = useState(null), [problem, setProblem] = useState(''), [tab, setTab] = useState('challenges');
   useEffect(() => {
     if (!user) return undefined;
@@ -106,6 +106,8 @@ export function ProfileSheet({ close, user }) {
           </>
         )}
         <button className="zr-btn zr-btn--yellow" data-pad-first="" data-pad-back="" onClick={close}>Done</button>
+        {/* the account box: email, Sign Out, Delete account */}
+        {user && openAccount && <button className="zr-btn zr-btn--quiet zr-btn--small" onClick={openAccount}>Account · Sign Out</button>}
       </div>
     </div>
   );

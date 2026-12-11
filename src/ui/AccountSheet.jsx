@@ -17,13 +17,13 @@ const GOOGLE_G = (
   </svg>
 );
 
-/** The badge: "Guest · Sign In", or "Welcome, <username>" */
+/** The badge: "Guest · Sign In" (opens sign-in), or "Welcome · Level n, <username>" (opens the profile) */
 export function AccountBadge({ onOpen }) {
-  const { user } = useAccount();
+  const { user, level } = useAccount();
   return (
-    <button className="zr-account" onClick={onOpen} aria-label={user ? `Signed in as ${user.username}: your account` : 'Playing as a guest: sign in'}>
+    <button className="zr-account" onClick={onOpen} aria-label={user ? `Signed in as ${user.username}${level ? `, level ${level}` : ''}: your profile` : 'Playing as a guest: sign in'}>
       {PERSON}
-      <span className="zr-account__name">{user ? <span className="zr-account__welcome"><small>Welcome</small><b>{user.username}</b></span> : <>Guest · <u>Sign In</u></>}</span>
+      <span className="zr-account__name">{user ? <span className="zr-account__welcome"><small>{level ? `Welcome · Level ${level}` : 'Welcome'}</small><b>{user.username}</b></span> : <>Guest · <u>Sign In</u></>}</span>
       <svg className="zr-account__more" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
     </button>
   );

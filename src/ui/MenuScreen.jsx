@@ -87,7 +87,7 @@ export function MenuScreen({ session, state }) {
   const { connected, error } = state;
   const { user, guestName, ready, pending, wallet } = useAccount();
   const [multiplayer, setMultiplayer] = useState(false);
-  const [sheet, setSheet] = useState(null);       // 'settings' | 'controls' | 'account' | null
+  const [sheet, setSheet] = useState(null);       // 'settings' | 'controls' | 'profile' | 'account' | null
   const [accountMode, setAccountMode] = useState({ mode: 'signin', notice: '' });
   const [nameProblem, setNameProblem] = useState('');
   const nameBox = useRef(null);
@@ -121,10 +121,8 @@ export function MenuScreen({ session, state }) {
           <div className="zr-home__menu">
             <button className="zr-btn zr-btn--yellow" data-pad-first="" disabled={!connected} onClick={() => session.startSinglePlayer()}>{ICONS.flags}Single Player</button>
             <button className="zr-btn" disabled={!connected} onClick={() => setMultiplayer(true)}>{ICONS.people}Multiplayer</button>
-            <div className="zr-home__pair">
-              <button className="zr-btn zr-btn--purple" onClick={session.openLeaderboards}>{ICONS.trophy}Boards</button>
-              <button className="zr-btn zr-btn--purple" onClick={() => setSheet('profile')}>{ICONS.person}Profile</button>
-            </div>
+            {/* (Tom, 2026-12-11: one big Leaderboards button; the profile is behind the badge at the top once signed in) */}
+            <button className="zr-btn zr-btn--purple" onClick={session.openLeaderboards}>{ICONS.trophy}Leaderboards</button>
             {/* the coins races pay: spent in the Shop, and what is bought is put on in the Garage */}
             <div className="zr-home__pair">
               <button className="zr-btn zr-btn--green" onClick={session.openShop}>{ICONS.shop}Shop</button>
@@ -155,7 +153,7 @@ export function MenuScreen({ session, state }) {
           </>
         )}
 
-        <AccountBadge onOpen={() => openAccount(pending ? 'username' : 'signin')} />
+        <AccountBadge onOpen={() => (user ? setSheet('profile') : openAccount(pending ? 'username' : 'signin'))} />
         <div className="zr-home__corner">
           <button className="zr-iconbtn" aria-label="Settings" onClick={() => setSheet('settings')}>{ICONS.gear}</button>
           <button className="zr-iconbtn" aria-label="Controls" onClick={() => setSheet('controls')}>{ICONS.pad}</button>
@@ -171,7 +169,7 @@ export function MenuScreen({ session, state }) {
       ) : null}
       {sheet === 'settings' && <Settings session={session} state={state} close={() => setSheet(null)} />}
       {sheet === 'controls' && <Controls close={() => setSheet(null)} />}
-      {sheet === 'profile' && <ProfileSheet close={() => setSheet(null)} user={user} />}
+      {sheet === 'profile' && <ProfileSheet close={() => setSheet(null)} user={user} openAccount={() => openAccount()} />}
       {(sheet === 'account' || googleSheet) && (
         <AccountSheet close={closeAccount} key={googleSheet && fromGoogle === 'username' && pending ? 'username' : 'other'}
           mode={googleSheet ? (fromGoogle === 'username' && pending ? 'username' : 'signin') : accountMode.mode}

@@ -2,7 +2,7 @@
 // browser holds a session cookie (httpOnly: the page itself never sees it).  The race connection is told who
 // the player is with a ticket: GET /api/me hands one out, and the game passes it on (socket 'account').
 //
-//   GET  /api/me                      who is signed in: { user, stats, ticket, google, pending }
+//   GET  /api/me                      who is signed in: { user, stats, level, wallet, ticket, google, pending }
 //   POST /auth/signup                 { email, username, password }
 //   POST /auth/login                  { email, password }
 //   POST /auth/logout
@@ -16,6 +16,7 @@
 // Google sends the player back to is PUBLIC_URL + /auth/google/callback (PUBLIC_URL: e.g. https://zoomies.example;
 // left out, it is worked out from the request).
 import { randomBytes } from 'node:crypto';
+import { levelOf } from '../shared/progress.js';
 import { Buffer } from 'node:buffer';
 import { AccountError, usernameProblem } from './db.js';
 
@@ -131,6 +132,7 @@ export function createAccounts(db, env = {}, { fetchImpl = globalThis.fetch, now
       send(res, 200, {
         user, google: Boolean(google),
         stats: user ? db.playerStats(user.id) : null,
+        level: user ? levelOf(db.countersOf(user.id).xp ?? 0).level : null,   // (for the badge on the home screen)
         wallet: user ? db.wallet(user.id) : null,          // coins, what is owned and what each dog wears (shared/shop.js)
         ticket: user ? ticketFor(user) : null,
         pending: waiting ? { provider: waiting.provider, email: waiting.email, suggested: suggestion(waiting.name) } : null,
